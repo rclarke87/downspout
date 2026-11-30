@@ -1,0 +1,126 @@
+# Downspout pipeline. GitLab is canonical; GitHub is a one-way push mirror (see CLAUDE.md, "Release strategy").
+#
+#   merge request / main : test (unit, typecheck, build) -> container smoke test (amd64)
+#   tag vX.Y.Z           : test -> multi-arch image -> GitLab registry (+ GHCR and Docker Hub when their tokens exist)
+#                          -> GitLab release with the CHANGELOG section
+#
+# Optional CI/CD variables (masked + protected, set under Settings > CI/CD > Variables). Publishing to a registry is skipped when its variable is unset:
+#   GHCR_USER, GHCR_TOKEN             GitHub PAT with write:packages -> ghcr.io/rclarke87/downspout
+#   DOCKERHUB_USER, DOCKERHUB_TOKEN   Docker Hub access token (Read & Write, scoped to the repository) -> docker.io/<DOCKERHUB_USER>/downspout
+#   GITHUB_RELEASE_TOKEN              GitHub PAT with contents:write on the mirror -> creates the GitHub Release object
+
+stages:
+  - test
+  - build
+  - release
+
+variables:
+  BUN_INSTALL_CACHE_DIR: $CI_PROJECT_DIR/.cache/bun
+  GITHUB_REPO: rclarke87/downspout
+
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/'
+
+.dind: &dind
+  tags: [docker-build]          # privileged dind runner only
+  image:
+    name: docker:27
+    pull_policy: if-not-present
+  services:
+    - name: docker:27-dind
+      pull_policy: if-not-present
+      command: ["--tls=false"]
+  variables:
+    DOCKER_TLS_CERTDIR: ""
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_DRIVER: overlay2
+    FF_NETWORK_PER_BUILD: "true"
+
+test:
+  stage: test
+  image: oven/bun:1
+  cache:
+    key:
+      files: [bun.lock]
+    paths: [.cache/bun]
+  script:
+    - bun install --frozen-lockfile
+    - bun test
+    - bun run typecheck
+    - bun run build
+
+# Build the image and prove the container itself works the way the compose file runs it: read-only rootfs, all capabilities dropped.
+container_smoke:
+  <<: *dind
+  stage: build
+  needs: [test]
+  script:
+    - apk add --no-cache curl
+    - docker build --build-arg VERSION=ci --build-arg REVISION=$CI_COMMIT_SHORT_SHA -t downspout:ci .
+    - docker run -d --name ds --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges -p 8210:8210 downspout:ci
+    - for i in $(seq 1 20); do curl -fsS http://docker:8210/healthz && break; sleep 1; done
+    - curl -fsS http://docker:8210/healthz | grep -q '"ok":true'
+    - curl -fsS http://docker:8210/api/auth/status | grep -q '"passwordSet":false'
+    - test "$(curl -s -o /dev/null -w '%{http_code}' http://docker:8210/api/state)" = "401"
+    - test "$(docker inspect -f '{{.State.Health.Status}}' ds)" != "unhealthy"
+    - docker exec ds sh -c 'id -u | grep -qx 1000'
+    - docker logs ds
+  rules:
+    - if: '$CI_COMMIT_TAG == null'
+
+# Tagged release: multi-arch image to every configured registry, with provenance and an SBOM attached.
+publish_image:
+  <<: *dind
+  stage: release
+  needs: [test]
+  script:
+    - apk add --no-cache curl
+    - VERSION=${CI_COMMIT_TAG#v}
+    - test "$VERSION" = "$(grep -m1 '"version"' package.json | sed -E 's/.*"version": *"([^"]+)".*/\1/')" || { echo "tag $CI_COMMIT_TAG does not match package.json version"; exit 1; }
+    - grep -q "^## \[$VERSION\]" CHANGELOG.md || { echo "CHANGELOG.md has no section for $VERSION"; exit 1; }
+    - docker run --privileged --rm tonistiigi/binfmt --install arm64
+    - docker buildx create --use --driver docker-container
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    # tags: X.Y.Z always; X.Y, X and latest only for a stable release (no -rc/-beta suffix)
+    - TAGS="-t $CI_REGISTRY_IMAGE:$VERSION"
+    - |
+      case "$VERSION" in *-*) STABLE=0 ;; *) STABLE=1 ;; esac
+      MAJOR=${VERSION%%.*}; MINOR=${VERSION%.*}
+      if [ "$STABLE" = 1 ]; then TAGS="$TAGS -t $CI_REGISTRY_IMAGE:$MINOR -t $CI_REGISTRY_IMAGE:$MAJOR -t $CI_REGISTRY_IMAGE:latest"; fi
+      if [ -n "$GHCR_TOKEN" ]; then
+        echo "$GHCR_TOKEN" | docker login -u "$GHCR_USER" --password-stdin ghcr.io
+        TAGS="$TAGS -t ghcr.io/$GITHUB_REPO:$VERSION"
+        [ "$STABLE" = 1 ] && TAGS="$TAGS -t ghcr.io/$GITHUB_REPO:$MINOR -t ghcr.io/$GITHUB_REPO:$MAJOR -t ghcr.io/$GITHUB_REPO:latest"
+      else echo "GHCR_TOKEN not set: skipping ghcr.io"; fi
+      if [ -n "$DOCKERHUB_TOKEN" ]; then
+        echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USER" --password-stdin
+        TAGS="$TAGS -t $DOCKERHUB_USER/downspout:$VERSION"
+        [ "$STABLE" = 1 ] && TAGS="$TAGS -t $DOCKERHUB_USER/downspout:$MINOR -t $DOCKERHUB_USER/downspout:$MAJOR -t $DOCKERHUB_USER/downspout:latest"
+      else echo "DOCKERHUB_TOKEN not set: skipping Docker Hub"; fi
+      docker buildx build --platform linux/amd64,linux/arm64 --provenance=true --sbom=true \
+        --build-arg VERSION=$VERSION --build-arg REVISION=$CI_COMMIT_SHA $TAGS --push .
+  rules:
+    - if: '$CI_COMMIT_TAG'
+
+release_notes:
+  stage: release
+  image: alpine:3.22
+  needs: [publish_image]
+  script:
+    - apk add --no-cache curl jq
+    - VERSION=${CI_COMMIT_TAG#v}
+    # the CHANGELOG section for this version becomes the release notes
+    - NOTES=$(awk -v v="$VERSION" '$0 ~ "^## \\[" v "\\]" {p=1; next} /^## \[/ {p=0} p' CHANGELOG.md)
+    - jq -n --arg tag "$CI_COMMIT_TAG" --arg desc "$NOTES" '{tag_name:$tag, description:$desc}' > release.json
+    - curl -fsS --request POST --header "JOB-TOKEN: $CI_JOB_TOKEN" --header "Content-Type: application/json" --data @release.json "$CI_API_V4_URL/projects/$CI_PROJECT_ID/releases"
+    - |
+      if [ -n "$GITHUB_RELEASE_TOKEN" ]; then
+        PRE=false; case "$VERSION" in *-*) PRE=true ;; esac
+        jq -n --arg tag "$CI_COMMIT_TAG" --arg body "$NOTES" --argjson pre $PRE '{tag_name:$tag, name:$tag, body:$body, prerelease:$pre}' \
+          | curl -fsS -X POST -H "Authorization: Bearer $GITHUB_RELEASE_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$GITHUB_REPO/releases" -d @-
+      else echo "GITHUB_RELEASE_TOKEN not set: skipping the GitHub Release"; fi
+  rules:
+    - if: '$CI_COMMIT_TAG'

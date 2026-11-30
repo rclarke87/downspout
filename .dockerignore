@@ -1,0 +1,12 @@
+.git
+.github
+.gitlab-ci.yml
+data
+dist
+node_modules
+.env
+docs
+tests
+*.md
+!README.md
+compose.yaml

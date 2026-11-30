@@ -1,0 +1,20 @@
+{
+  "name": "downspout",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "description": "Where does this month's spare money go? A self-hosted waterfall that sends your surplus into the right buckets, in priority order, to build wealth and a freedom fund.",
+  "scripts": {
+    "build": "bun run scripts/build.ts",
+    "start": "bun run src/server/index.ts",
+    "dev": "bun run build && DOWNSPOUT_INSECURE=1 DATA_DIR=./data bun run src/server/index.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit -p .",
+    "reset-password": "bun run src/server/cli.ts reset-password"
+  },
+  "devDependencies": {
+    "bun-types": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

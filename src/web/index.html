@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Downspout</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>Downspout</h1>
+      <p id="sub"></p>
+    </div>
+    <div class="row-actions"><span class="badge" id="status">Starting…</span><button type="button" id="logout" hidden>Sign out</button></div>
+  </div>
+
+  <section class="panel login" id="login" hidden>
+    <h2>Sign in</h2>
+    <input id="pw" type="password" autocomplete="current-password" aria-label="Password">
+    <div class="buttons"><button type="button" class="primary" id="loginGo">Sign in</button><span class="note" id="loginMsg" role="alert"></span></div>
+    <p class="note">Forgot it? Run <code>docker exec -it downspout bun run reset-password</code> on the server.</p>
+  </section>
+
+  <section class="panel login" id="setup" hidden>
+    <h2>Welcome. Choose a password</h2>
+    <p class="note">This protects your data on this server. Nothing leaves it. At least 10 characters; a few random words works well.</p>
+    <input id="pw1" type="password" autocomplete="new-password" aria-label="New password" placeholder="Password">
+    <input id="pw2" type="password" autocomplete="new-password" aria-label="Repeat password" placeholder="Repeat password">
+    <div class="buttons"><button type="button" class="primary" id="setupGo">Create password and continue</button><span class="note" id="setupMsg" role="alert"></span></div>
+  </section>
+
+  <div id="app" hidden>
+    <nav class="tabs" role="tablist" aria-label="Sections" id="tabs">
+      <button role="tab" type="button" data-tab="checkin" id="tabb-checkin">Check-in</button>
+      <button role="tab" type="button" data-tab="progress" id="tabb-progress">Progress</button>
+      <button role="tab" type="button" data-tab="forecast" id="tabb-forecast">Forecast</button>
+      <button role="tab" type="button" data-tab="buckets" id="tabb-buckets">Buckets</button>
+      <button role="tab" type="button" data-tab="settings" id="tabb-settings">Settings</button>
+    </nav>
+
+    <section class="tab" id="tab-checkin" role="tabpanel" aria-labelledby="tabb-checkin">
+      <div class="monthbar">
+        <button type="button" id="ci_prev" aria-label="Previous month">‹ Prev</button>
+        <input id="ci_month" type="month" aria-label="Month">
+        <button type="button" id="ci_next" aria-label="Next month">Next ›</button>
+        <button type="button" id="ci_today">This month</button>
+        <div class="strip" id="ciStrip" aria-label="Saved months"></div>
+      </div>
+      <div class="banner" id="ciBanner"></div>
+      <div class="cols2">
+        <div class="panel">
+          <header><h2>1 · Update balances</h2></header>
+          <div id="ciForm"></div>
+          <div class="field-wide">
+            <label for="ci_spent" class="note">What you spent this month (optional)</label>
+            <input id="ci_spent" type="number" step="0.01" inputmode="decimal" placeholder="Only to compare with your plan">
+          </div>
+          <div class="field-wide">
+            <label for="ci_note" class="note">Note for this month (optional)</label>
+            <textarea id="ci_note" maxlength="500" placeholder="A bonus, a repair, anything worth remembering"></textarea>
+          </div>
+        </div>
+        <div class="panel" id="ciOut"></div>
+      </div>
+      <div class="banner tip" id="tipCard" hidden></div>
+    </section>
+
+    <section class="tab" id="tab-progress" role="tabpanel" aria-labelledby="tabb-progress" hidden></section>
+
+    <section class="tab" id="tab-forecast" role="tabpanel" aria-labelledby="tabb-forecast" hidden>
+      <div class="note" id="fcFrom"></div>
+      <section class="stats" id="stats" aria-label="Forecast summary"></section>
+      <div class="panel timectl">
+        <label for="month">Looking at <b id="monthV"></b></label>
+        <div class="row"><button id="play" type="button">Play</button><input id="month" type="range" min="0" max="60" step="1" value="6"></div>
+        <div class="field"><label for="fc_spare">Spare per month, override</label><input id="fc_spare" type="number" step="any" min="0" inputmode="decimal" placeholder="from Settings"></div>
+      </div>
+      <section class="buckets" id="buckets" aria-label="Buckets"></section>
+      <div class="panel">
+        <header><h2 id="flowH">Where each month's money goes</h2><span class="num" id="flowT"></span></header>
+        <div class="flowbar" id="flowbar"></div>
+        <div class="legend" id="legend"></div>
+      </div>
+      <div class="panel">
+        <header><h2>Milestones from here</h2><span class="note">Click a date to jump there</span></header>
+        <ul class="ms" id="ms"></ul>
+      </div>
+    </section>
+
+    <section class="tab" id="tab-buckets" role="tabpanel" aria-labelledby="tabb-buckets" hidden>
+      <div class="panel">
+        <header><h2>How money flows</h2><span class="note" id="planStatus"></span></header>
+        <p class="note">Each payday, your free cash fills the buckets in order. <b>Tier 1</b> fills first. When a bucket is full, the rest flows to the next tier. Buckets in the same tier fill together, split by <b>weight</b>. A bucket is full at its <b>limit</b> (the largest of its thresholds) and can also have a <b>monthly cap</b>. A bucket with no limit never fills, so it catches whatever is left. Balances can go down too: record spending in a check-in, or plan a one-off expense below, and the same rules refill them.</p>
+        <p class="note" id="planError" style="color:var(--warn)"></p>
+      </div>
+      <div class="panel"><header><h2>Buckets</h2><div class="row-actions"><button type="button" id="addBucket">Add bucket</button><button type="button" id="resetPlan">Run the setup again</button></div></header><div id="bkList"></div></div>
+      <div class="panel"><header><h2>Debts</h2><button type="button" id="addDebt">Add debt</button></header><div id="debtList"></div></div>
+      <div class="panel"><header><h2>Planned one-offs</h2><button type="button" id="addEvent">Add one-off</button></header>
+        <p class="note">A car repair paid from a bucket, or a bonus. They are applied in that month of the Forecast and the expected balances.</p><div id="evList"></div></div>
+    </section>
+
+    <section class="tab" id="tab-settings" role="tabpanel" aria-labelledby="tabb-settings" hidden>
+      <div class="panel"><header><h2>Income and costs</h2><span class="note">Changes save automatically.</span></header>
+        <p class="note" id="essNow"></p>
+        <div class="fgroups" id="figs"></div>
+        <div class="row-actions"><button type="button" id="rerunSetup">Run the setup again</button><span class="note">Walks through the questions again. Your check-in history is kept.</span></div>
+      </div>
+      <div class="panel"><header><h2>Your data</h2></header>
+        <p class="note">Everything lives in one SQLite file on your server, not in this browser. Pension is only counted if you add it as a bucket. Net worth means buckets minus debts.</p>
+        <div class="row-actions">
+          <button type="button" id="dlCsv">Download history (CSV)</button>
+          <button type="button" id="dlJson">Download backup (JSON)</button>
+          <label class="note" for="restoreFile">Restore from backup</label>
+          <input id="restoreFile" type="file" accept="application/json,.json">
+          <button type="button" id="restoreGo" hidden>Replace all data with this backup</button>
+          <span class="note" id="restoreMsg"></span>
+        </div>
+      </div>
+      <div class="panel"><header><h2>Password</h2></header>
+        <div class="field"><label for="pw_cur">Current password</label><input id="pw_cur" type="password" autocomplete="current-password"></div>
+        <div class="field"><label for="pw_new">New password (10+ characters)</label><input id="pw_new" type="password" autocomplete="new-password"></div>
+        <div class="row-actions"><button type="button" id="pwChange">Change password</button><span class="note" id="pwMsg" role="alert"></span></div>
+      </div>
+      <p class="note">Downspout <span id="version"></span>. Free and open source (AGPL-3.0). It never contacts anyone: no analytics, no update checks. <a href="https://github.com/rclarke87/downspout" rel="noopener">Source and issues</a>.</p>
+    </section>  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<div id="onboard" class="onboard" hidden></div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

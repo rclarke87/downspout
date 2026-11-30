@@ -1,0 +1,25 @@
+# The simplest way to run Downspout:   docker compose up -d     then open http://localhost:8210
+# The first visit asks you to choose a password. Nothing else needs configuring.
+services:
+  downspout:
+    image: ghcr.io/rclarke87/downspout:latest   # pin a version in production, e.g. :0.1.0
+    container_name: downspout
+    restart: unless-stopped
+    ports:
+      - "8210:8210"            # behind a reverse proxy? use "127.0.0.1:8210:8210" so only the proxy can reach it
+    volumes:
+      - downspout-data:/data   # your database lives here: back this volume up
+    environment:
+      # DOWNSPOUT_TRUST_PROXY: "1"    # set when behind Traefik/Caddy/nginx so rate limits see the real client IP
+      # DOWNSPOUT_TIP: "off"          # hide the occasional "buy me a beer" card
+      # DOWNSPOUT_PASSWORD: ""        # optional: seeds the password on first start instead of the browser setup
+      # DOWNSPOUT_TOKEN: ""           # optional: bearer token for scripts (curl -H "Authorization: Bearer ...")
+      TZ: Europe/London
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  downspout-data:
