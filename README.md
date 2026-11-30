@@ -21,7 +21,7 @@ Behind that is one idea, a waterfall. Your free cash flows into your first bucke
 4. **Cheaper debt**
 5. **Goals fund and Freedom fund**, sharing what is left by weight (say 1:3)
 
-Every part is yours to change: add or remove buckets, change tiers, limits, monthly caps and weights.
+Every part is yours to change: add or remove buckets, change priorities, limits, monthly caps and weights.
 
 ## What it is not
 

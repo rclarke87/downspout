@@ -12,7 +12,7 @@ Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer]
 
 ## [0.1.0] - first public release
 - Monthly check-in: type balances, get the transfers to make, tick them off.
-- Waterfall of buckets with tiers, weights, limits, monthly caps and debt payoff pots.
+- Waterfall of buckets with priorities, weights, limits, monthly caps and debt payoff pots.
 - Guided setup (three starting styles) that can be re-run any time; Settings for later edits.
 - First-run password setup, session login, optional bearer token.
 - Progress, forecast, milestones, CSV and JSON export, JSON restore.

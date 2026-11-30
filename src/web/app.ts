@@ -170,7 +170,7 @@ function subFor(b: Bucket, status: M.BucketStatus, bal: number, target: number |
     case "filling": return `Now ${money2(bal)}${of}.`;
     case "limit": return `Monthly limit${cap !== null ? " " + money2(cap) : ""} reached. Now ${money2(bal)}${of}.`;
     case "sink": return `Now ${money2(bal)}. Takes whatever is left.`;
-    default: return `Waits for the buckets in higher tiers.`;
+    default: return `Waits for the buckets above it.`;
   }
 }
 
@@ -423,8 +423,8 @@ function describeBucket(b: Bucket): string {
   const minTier = Math.min(...active.map((x) => x.tier));
   const mates = active.filter((x) => x.tier === b.tier && x.id !== b.id);
   const parts: string[] = [];
-  parts.push(b.tier === minTier ? "Filled first (it is in the top tier)." : `Takes money once the buckets in tiers above ${b.tier} are full or at their monthly limit.`);
-  if (mates.length) { const W = b.weight + mates.reduce((s, x) => s + x.weight, 0); parts.push(`Shares tier ${b.tier} with ${mates.map((x) => x.name).join(", ")}: it gets ${Math.round((b.weight / W) * 100)}% of the tier's money while they all have room.`); }
+  parts.push(b.tier === minTier ? "Filled first (it has the top priority)." : `Takes money once the buckets before priority ${b.tier} are full or at their monthly limit.`);
+  if (mates.length) { const W = b.weight + mates.reduce((s, x) => s + x.weight, 0); parts.push(`Shares priority ${b.tier} with ${mates.map((x) => x.name).join(", ")}: it gets ${Math.round((b.weight / W) * 100)}% of that priority's money while they all have room.`); }
   const ph = b.thresholds.map((t) => {
     switch (t.kind) {
       case "amount": return money(t.amount);
@@ -452,7 +452,7 @@ function bucketCard(b: Bucket): string {
   return `<div class="bk${b.archived ? " off" : ""}" style="--c:var(${cv(b.color)})" data-card="${id}">
     <div class="head">
       <label class="f">Name<input type="text" data-bk="${id}" data-f="name" value="${esc(b.name)}" maxlength="40"></label>
-      <label class="f">Tier<input type="number" min="1" max="99" step="1" data-bk="${id}" data-f="tier" value="${b.tier}"></label>
+      <label class="f">Priority<input type="number" min="1" max="99" step="1" data-bk="${id}" data-f="tier" value="${b.tier}"></label>
       <label class="f">Weight<input type="number" min="0.1" step="any" data-bk="${id}" data-f="weight" value="${b.weight}"></label>
       <label class="f">Colour<select data-bk="${id}" data-f="color">${COLOR_NAMES.map((n, i) => `<option value="${i}"${i === b.color ? " selected" : ""}>${n}</option>`).join("")}</select></label>
     </div>
