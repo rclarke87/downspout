@@ -74,6 +74,7 @@ async function main() {
   await ev(`(()=>{const set=(f,v)=>{const e=document.querySelector('#ob_debts [data-df="'+f+'"]');e.value=v};set("name","Card");set("balance","1500");set("apr","19.9");set("minPayment","45")})()`);
   await next(); await click('[data-style="balanced"]'); await shot("03-onboard-style.png"); await next();
   check((await text("#ob_body")).includes("first month") && (await count(".ob-pour")) === 5, "the preview pours into five buckets", String(await count(".ob-pour")));
+  await sleep(1400);
   await shot("04-onboard-preview.png");
   await next(); await sleep(800);
   check(await ev(`document.querySelector("#onboard").hidden`) === true, "finishing onboarding closes it");
