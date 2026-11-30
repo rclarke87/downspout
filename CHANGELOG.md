@@ -4,6 +4,9 @@ Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer]
 
 ## [Unreleased]
 
+## [0.1.0-rc.1] - 2026-11-30
+- Release candidate: rehearses the release pipeline (multi-arch image, provenance, release notes). Not for production use.
+
 ## [0.1.0] - first public release
 - Monthly check-in: type balances, get the transfers to make, tick them off.
 - Waterfall of buckets with tiers, weights, limits, monthly caps and debt payoff pots.
