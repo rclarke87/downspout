@@ -168,7 +168,7 @@ function subFor(b: Bucket, status: M.BucketStatus, bal: number, target: number |
   switch (status) {
     case "full": return `Full${target !== null ? " at " + money2(target) : ""}. Now ${money2(bal)}.`;
     case "filling": return `Now ${money2(bal)}${of}.`;
-    case "limit": return `Monthly limit${cap !== null ? " " + money2(cap) : ""} reached. Now ${money2(bal)}${of}.`;
+    case "limit": return `Monthly cap${cap !== null ? " " + money2(cap) : ""} reached. Now ${money2(bal)}${of}.`;
     case "sink": return `Now ${money2(bal)}. Takes whatever is left.`;
     default: return `Waits for the buckets above it.`;
   }
@@ -365,7 +365,7 @@ function tank(o: any): string {
     `<div class="bal">${o.bal}</div><div class="tgt">${esc(o.tgt)}</div><div class="foot">${o.pill}${o.delta}</div></article>`;
 }
 const fcLabel = (i: number) => (i === 0 ? "Latest check-in" : lbl(keyOf(idx(fcBase) + i)));
-const STATUS_PILL: Record<M.BucketStatus, [string, string]> = { full: ["full", "Full"], filling: ["filling", "Filling"], limit: ["active", "Monthly limit"], waiting: ["wait", "Waiting"], sink: ["filling", "Receiving"] };
+const STATUS_PILL: Record<M.BucketStatus, [string, string]> = { full: ["full", "Full"], filling: ["filling", "Filling"], limit: ["active", "At monthly cap"], waiting: ["wait", "Waiting"], sink: ["filling", "Receiving"] };
 function renderForecast() {
   const last = done[done.length - 1];
   $("fcFrom").textContent = last ? `Starting from your ${lbl(last.month)} check-in. Each step is one more month.` : "No confirmed check-ins yet, so this starts from your starting figures (Buckets tab).";
@@ -423,7 +423,7 @@ function describeBucket(b: Bucket): string {
   const minTier = Math.min(...active.map((x) => x.tier));
   const mates = active.filter((x) => x.tier === b.tier && x.id !== b.id);
   const parts: string[] = [];
-  parts.push(b.tier === minTier ? "Filled first (it has the top priority)." : `Takes money once the buckets before priority ${b.tier} are full or at their monthly limit.`);
+  parts.push(b.tier === minTier ? "Filled first (it has the top priority)." : `Takes money once the buckets before priority ${b.tier} are full or at their monthly cap.`);
   if (mates.length) { const W = b.weight + mates.reduce((s, x) => s + x.weight, 0); parts.push(`Shares priority ${b.tier} with ${mates.map((x) => x.name).join(", ")}: it gets ${Math.round((b.weight / W) * 100)}% of that priority's money while they all have room.`); }
   const ph = b.thresholds.map((t) => {
     switch (t.kind) {
@@ -445,7 +445,7 @@ function thrRow(b: Bucket, t: Threshold, ti: number): string {
   if (t.kind === "amount") val = `<input type="number" step="any" min="0" data-bk="${esc(b.id)}" data-t="${ti}" data-tf="value" value="${t.amount}" aria-label="Amount">`;
   else if (t.kind === "months" || t.kind === "runway") val = `<input type="number" step="any" min="0" data-bk="${esc(b.id)}" data-t="${ti}" data-tf="value" value="${t.months}" aria-label="Months">`;
   else val = `<select data-bk="${esc(b.id)}" data-t="${ti}" data-tf="debt" aria-label="Debt">${plan.debts.map((d) => `<option value="${esc(d.id)}"${d.id === t.debtId ? " selected" : ""}>${esc(d.name)}</option>`).join("")}</select>`;
-  return `<div class="thr"><select data-bk="${esc(b.id)}" data-t="${ti}" data-tf="kind" aria-label="Threshold type">${kinds.map(([k, l]) => `<option value="${k}"${k === cur ? " selected" : ""}>${l}</option>`).join("")}</select>${val}<button type="button" data-act="delthr" data-bk="${esc(b.id)}" data-t="${ti}" aria-label="Remove threshold">Remove</button></div>`;
+  return `<div class="thr"><select data-bk="${esc(b.id)}" data-t="${ti}" data-tf="kind" aria-label="Full at">${kinds.map(([k, l]) => `<option value="${k}"${k === cur ? " selected" : ""}>${l}</option>`).join("")}</select>${val}<button type="button" data-act="delthr" data-bk="${esc(b.id)}" data-t="${ti}" aria-label="Remove threshold">Remove</button></div>`;
 }
 function bucketCard(b: Bucket): string {
   const isFloat = b.kind === "float", id = esc(b.id);
@@ -457,7 +457,7 @@ function bucketCard(b: Bucket): string {
       <label class="f">Colour<select data-bk="${id}" data-f="color">${COLOR_NAMES.map((n, i) => `<option value="${i}"${i === b.color ? " selected" : ""}>${n}</option>`).join("")}</select></label>
     </div>
     <div class="row2">
-      <label class="f">Monthly limit (blank = none)<input type="number" min="0" step="any" data-bk="${id}" data-f="monthlyCap" value="${b.monthlyCap ?? ""}"></label>
+      <label class="f">Monthly cap (blank = none)<input type="number" min="0" step="any" data-bk="${id}" data-f="monthlyCap" value="${b.monthlyCap ?? ""}"></label>
       <label class="f">${isFloat ? "Balance today (whole account)" : "Starting balance"}<input type="number" min="0" step="any" data-bk="${id}" data-f="startBalance" value="${b.startBalance}"></label>
       <label class="f">Pays off a debt<select data-bk="${id}" data-f="debtId"${isFloat ? " disabled" : ""}><option value="">None</option>${plan.debts.map((d) => `<option value="${esc(d.id)}"${d.id === b.debtId ? " selected" : ""}>${esc(d.name)}</option>`).join("")}</select></label>
       <div><label class="chk"><input type="checkbox" data-bk="${id}" data-f="countsToRunway"${b.countsToRunway ? " checked" : ""}> Counts towards cash cover (months of essentials you could pay)</label>

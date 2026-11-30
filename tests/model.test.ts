@@ -55,7 +55,7 @@ describe("generic waterfall rules", () => {
     expect(st.bal.x).toBeCloseTo(100, 2);
     expect(st.bal.y).toBeCloseTo(900, 2);
   });
-  test("a monthly limit stops the bucket early and the overflow goes to the next tier", () => {
+  test("a monthly cap stops the bucket early and the rest spills to the next priority", () => {
     const mm = customPlan([{ id: "capped", tier: 1, monthlyCap: 200, thresholds: [{ kind: "amount", amount: 10000 }] }, { id: "next", tier: 2, thresholds: [] }]);
     const [st, a] = allocate(mm, zero(mm), 1000);
     expect(st.bal.capped).toBeCloseTo(200, 2);

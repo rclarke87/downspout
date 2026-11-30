@@ -120,7 +120,7 @@ async function main() {
   await ev(`(()=>{const c=[...document.querySelectorAll("#bkList .bk")].pop(); const i=c.querySelector('[data-f="name"]'); i.value="Holiday"; i.dispatchEvent(new Event("input",{bubbles:true})); const l=c.querySelector('[data-f="monthlyCap"]'); l.value="100"; l.dispatchEvent(new Event("input",{bubbles:true}));})()`);
   st = await waitState((s) => s.plan.buckets.some((b: any) => b.name === "Holiday" && b.monthlyCap === 100));
   const holiday = st.plan.buckets.find((b: any) => b.name === "Holiday");
-  check(!!holiday && holiday.monthlyCap === 100, "the new bucket is saved with its monthly limit");
+  check(!!holiday && holiday.monthlyCap === 100, "the new bucket is saved with its monthly cap");
   check((await text("#bkList")).includes("accepts at most $100 a month"), "the editor reads the rule back in words");
   await hash("checkin");
   check(await count("#ciForm input") === 8, "the check-in has a box for the new bucket");

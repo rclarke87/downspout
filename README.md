@@ -1,5 +1,5 @@
 <h1 align="center">Downspout</h1>
-<p align="center"><b>Where does this month's spare money go?</b><br>A self-hosted tool that sends your surplus into the right buckets, in priority order, to build wealth and a freedom fund.</p>
+<p align="center"><b>Spare money runs downhill. Aim it.</b><br>A free, self-hosted tool that sends what is left after your costs into the right buckets, in the order you choose, and puts a date on each one.</p>
 
 <p align="center">
   <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
@@ -13,7 +13,7 @@
 
 Once a month you type in your balances. Downspout tells you which transfers to make, you tick them off, and the history builds into a chart against your plan. It replaces the monthly spreadsheet.
 
-Behind that is one idea, a waterfall. Your free cash flows into your first bucket until it is full, then spills into the next, and so on:
+Your balance is the scoreboard. Your **flow**, what is left after costs every month, is the game, and the one number you can change if you focus. Downspout aims it with one rule: fill the first bucket, then spill into the next (a waterfall). A typical order:
 
 1. **Current account buffer** (one month of pay, say)
 2. **High-interest debt** (anything above 8% APR)
@@ -23,9 +23,13 @@ Behind that is one idea, a waterfall. Your free cash flows into your first bucke
 
 Every part is yours to change: add or remove buckets, change priorities, limits, monthly caps and weights.
 
+## Who it is for
+
+It is for you if you spend less than you earn, would rather raise that gap than chase a better fund, and like a date on every milestone: debt gone, a year of cover, freedom. It is **not** for you if nothing is left at month end. Start with the spending side, then come back.
+
 ## What it is not
 
-**It is not a budgeting app.** It does not categorise transactions, connect to your bank or tell you off for buying coffee. It answers one question, once a month: *given what is left over, where does it go?* Cutting what you spend comes before any of this, and there are better tools and books for that. Downspout starts where they finish.
+**It is not a budgeting app.** It does not categorise transactions, connect to your bank or tell you off for buying coffee. It answers one question, once a month: *given what is left over, where does it go?* Cutting what you spend comes before any of this, and there are better tools and books for that: [*Your Money or Your Life*](https://yourmoneyoryourlife.com) by Vicki Robin and Joe Dominguez, and [*Early Retirement Extreme*](https://earlyretirementextreme.com) by Jacob Lund Fisker. Downspout starts where they finish. The cheapest way to reach your freedom fund is a smaller monthly bill to cover.
 
 ## Why you might want it
 

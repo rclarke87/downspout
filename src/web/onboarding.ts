@@ -46,7 +46,7 @@ export function runOnboarding(o: OnboardOpts): void {
     switch (STEPS[i]) {
       case "welcome": return `
         <h1>Let's set up your downspout.</h1>
-        <p class="lead">Each payday, whatever is left after your costs flows down through your buckets in priority order: buffer first, then debt, then emergency fund, then the Freedom fund. Downspout tells you what to move each month.</p>
+        <p class="lead">Spare money runs downhill, so aim it. Each payday, whatever is left after your costs (your <b>flow</b>) pours into your buckets in the order you choose: buffer first, then debt, then emergency fund, then the Freedom fund. Downspout tells you what to move each month and puts a date on each one.</p>
         <p class="lead"><b>It is not a budgeting app.</b> It does not track what you buy. It decides where your <i>surplus</i> goes. About 90 seconds to set up, and you can change everything later.</p>
         <div class="ob-cur"><span>Your currency</span>${["£", "$", "€"].map((c) => `<button type="button" class="chipb" data-cur="${c}" aria-pressed="${a.currency === c}">${c}</button>`).join("")}<input id="ob_cur" type="text" maxlength="3" value="${["£", "$", "€"].includes(a.currency) ? "" : esc(a.currency)}" placeholder="other" aria-label="Other currency symbol"></div>`;
       case "pay": return `<h1>What lands in your account each month?</h1><p class="lead">Your take-home pay, after tax and pension. Use a typical month.</p>${field("ob_pay", "Take-home pay per month", a.pay)}`;
