@@ -79,8 +79,10 @@ publish_image:
   script:
     - apk add --no-cache curl
     - VERSION=${CI_COMMIT_TAG#v}
-    - test "$VERSION" = "$(grep -m1 '"version"' package.json | sed -E 's/.*"version": *"([^"]+)".*/\1/')" || { echo "tag $CI_COMMIT_TAG does not match package.json version"; exit 1; }
-    - grep -q "^## \[$VERSION\]" CHANGELOG.md || { echo "CHANGELOG.md has no section for $VERSION"; exit 1; }
+    - |
+      PKG=$(grep -m1 '"version"' package.json | sed -E 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/')
+      if [ "$VERSION" != "$PKG" ]; then echo "tag $CI_COMMIT_TAG does not match package.json version $PKG"; exit 1; fi
+      grep -q "^## \[$VERSION\]" CHANGELOG.md || { echo "CHANGELOG.md has no section for $VERSION"; exit 1; }
     - docker run --privileged --rm tonistiigi/binfmt --install arm64
     - docker buildx create --use --driver docker-container
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
@@ -110,17 +112,18 @@ release_notes:
   image: alpine:3.22
   needs: [publish_image]
   script:
-    - apk add --no-cache curl jq
-    - VERSION=${CI_COMMIT_TAG#v}
-    # the CHANGELOG section for this version becomes the release notes
-    - NOTES=$(awk -v v="$VERSION" '$0 ~ "^## \\[" v "\\]" {p=1; next} /^## \[/ {p=0} p' CHANGELOG.md)
-    - jq -n --arg tag "$CI_COMMIT_TAG" --arg desc "$NOTES" '{tag_name:$tag, description:$desc}' > release.json
-    - curl -fsS --request POST --header "JOB-TOKEN: $CI_JOB_TOKEN" --header "Content-Type: application/json" --data @release.json "$CI_API_V4_URL/projects/$CI_PROJECT_ID/releases"
     - |
+      set -e
+      apk add --no-cache curl jq
+      VERSION=${CI_COMMIT_TAG#v}
+      # the CHANGELOG section for this version becomes the release notes
+      NOTES=$(awk -v v="$VERSION" '$0 ~ "^## \\[" v "\\]" {p=1; next} /^## \[/ {p=0} p' CHANGELOG.md)
+      jq -n --arg tag "$CI_COMMIT_TAG" --arg desc "$NOTES" '{tag_name:$tag, description:$desc}' > release.json
+      curl -fsS --request POST --header "JOB-TOKEN: $CI_JOB_TOKEN" --header "Content-Type: application/json" --data @release.json "$CI_API_V4_URL/projects/$CI_PROJECT_ID/releases"
       if [ -n "$GITHUB_RELEASE_TOKEN" ]; then
         PRE=false; case "$VERSION" in *-*) PRE=true ;; esac
         jq -n --arg tag "$CI_COMMIT_TAG" --arg body "$NOTES" --argjson pre $PRE '{tag_name:$tag, name:$tag, body:$body, prerelease:$pre}' \
           | curl -fsS -X POST -H "Authorization: Bearer $GITHUB_RELEASE_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$GITHUB_REPO/releases" -d @-
-      else echo "GITHUB_RELEASE_TOKEN not set: skipping the GitHub Release"; fi
+      else echo "GITHUB_RELEASE_TOKEN not set, skipping the GitHub Release"; fi
   rules:
     - if: '$CI_COMMIT_TAG'
