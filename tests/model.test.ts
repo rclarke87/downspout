@@ -114,6 +114,12 @@ describe("the starting plans", () => {
     expect(a.to.freedom).toBeCloseTo(750, 2);
     expect(st.bal.freedom).toBeCloseTo(750, 2);
   });
+  test("savings can be shared between the emergency fund and goals", () => {
+    const start = (style: Style, goalsSaved: number) => Object.fromEntries(planFromAnswers({ ...SAMPLE_ANSWERS, style, savings: 2000, goalsSaved }).buckets.map((b) => [b.id, b.startBalance]));
+    expect(start("balanced", 500)).toMatchObject({ emergency: 1500, goals: 500 });
+    expect(start("balanced", 9999)).toMatchObject({ emergency: 0, goals: 2000 });
+    expect(start("lean", 500).emergency).toBe(2000);
+  });
   test("lean has no goals bucket and a 3-month emergency fund", () => {
     const mm = buildModel(planFromAnswers({ ...SAMPLE_ANSWERS, style: "lean" }));
     expect(order(mm)).toEqual(["float", "emergency", "freedom"]);

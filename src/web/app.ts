@@ -6,6 +6,7 @@
 import * as M from "../shared/model.ts";
 import type { Bucket, Checkin, Model, Plan, Sim, State, Threshold } from "../shared/model.ts";
 import { isSlug, validatePlan } from "../shared/plan.ts";
+import { moveBucket } from "../shared/order.ts";
 import { defaultPlan, planFromAnswers, type Answers } from "../shared/templates.ts";
 import { runOnboarding } from "./onboarding.ts";
 
@@ -451,6 +452,7 @@ function bucketCard(b: Bucket): string {
   const isFloat = b.kind === "float", id = esc(b.id);
   return `<div class="bk${b.archived ? " off" : ""}" style="--c:var(${cv(b.color)})" data-card="${id}">
     <div class="head">
+      ${b.archived ? "<span></span>" : `<button type="button" class="grip" data-grip="${id}" title="Drag to reorder, or use the up and down arrow keys" aria-label="Reorder ${esc(b.name)}. Use the up and down arrow keys.">⠿</button>`}
       <label class="f">Name<input type="text" data-bk="${id}" data-f="name" value="${esc(b.name)}" maxlength="40"></label>
       <label class="f">Priority<input type="number" min="1" max="99" step="1" data-bk="${id}" data-f="tier" value="${b.tier}"></label>
       <label class="f">Weight<input type="number" min="0.1" step="any" data-bk="${id}" data-f="weight" value="${b.weight}"></label>
@@ -476,7 +478,7 @@ function renderBuckets() {
       <label class="f">Name<input type="text" data-dt="${esc(d.id)}" data-f="name" value="${esc(d.name)}" maxlength="40"></label>
       <label class="f">Balance<input type="number" min="0" step="any" data-dt="${esc(d.id)}" data-f="balance" value="${d.balance}"></label>
       <label class="f">APR (%)<input type="number" min="0" step="any" data-dt="${esc(d.id)}" data-f="apr" value="${d.apr}"></label>
-      <label class="f">Minimum payment per month<input type="number" min="0" step="any" data-dt="${esc(d.id)}" data-f="minPayment" value="${d.minPayment}"></label>
+      <label class="f" title="The least your lender makes you pay each month">Minimum monthly payment (what the lender requires)<input type="number" min="0" step="any" data-dt="${esc(d.id)}" data-f="minPayment" value="${d.minPayment}"></label>
       <div class="row-actions"><button type="button" data-act="debtarchive" data-dt="${esc(d.id)}">${d.archived ? "Restore" : "Archive"}</button>${usedDebt(d.id) ? "" : `<button type="button" data-act="debtdelete" data-dt="${esc(d.id)}">Delete</button>`}</div>
     </div>`).join("") : '<div class="note">No debts.</div>';
   $("evList").innerHTML = plan.events.length ? plan.events.map((e) => `<div class="rowline">
@@ -518,7 +520,7 @@ function currentAnswers(): Partial<Answers> {
   const fid = M.floatBucket(model)?.id ?? "float";
   return {
     currency: plan.config.currency, pay: plan.config.pay, needs: plan.config.needs, spend: plan.config.spend, payday: plan.config.payday,
-    current: Math.max(0, Math.round(bal(fid) - (last?.after.due ?? 0))), savings: Math.round(bal("emergency")), investments: Math.round(bal("freedom")),
+    current: Math.max(0, Math.round(bal(fid) - (last?.after.due ?? 0))), savings: Math.round(bal("emergency") + bal("goals")), goalsSaved: Math.round(bal("goals")), investments: Math.round(bal("freedom")),
     debts: plan.debts.filter((x) => !x.archived).map((x) => ({ name: x.name, balance: last ? (last.after.debts[x.id] ?? x.balance) : x.balance, apr: x.apr, minPayment: x.minPayment })),
   };
 }
@@ -688,6 +690,55 @@ $("addBucket").addEventListener("click", () => {
   planChanged(true);
 });
 $("resetPlan").addEventListener("click", () => startOnboarding(true));
+
+// reordering: drag a card by its grip (mouse, pen or touch), or focus the grip and press the arrow keys
+const cards = (): HTMLElement[] => [...$("bkList").querySelectorAll(".bk:not(.off)")] as HTMLElement[];
+const cardId = (el: HTMLElement): string => el.dataset.card!;
+function reorder(id: string, to: number) {
+  const next = moveBucket(plan.buckets, id, to);
+  if (next === plan.buckets) return;
+  plan.buckets = next; planChanged(true);
+}
+$("bkList").addEventListener("keydown", (e: any) => {
+  const id = e.target.dataset?.grip; if (!id || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+  e.preventDefault();
+  reorder(id, cards().findIndex((c) => cardId(c) === id) + (e.key === "ArrowUp" ? -1 : 1));
+  ([...$("bkList").querySelectorAll("[data-grip]")] as HTMLElement[]).find((g) => g.dataset.grip === id)?.focus();
+});
+$("bkList").addEventListener("pointerdown", (e: PointerEvent) => {
+  const grip = (e.target as HTMLElement).closest<HTMLElement>("[data-grip]"); if (!grip || e.button !== 0) return;
+  e.preventDefault();
+  const id = grip.dataset.grip!, list: HTMLElement = $("bkList"), card = grip.closest<HTMLElement>(".bk")!;
+  // cards shrink to their first row while dragging, so the whole order fits on screen; keep the grabbed one under the pointer
+  const before = grip.getBoundingClientRect().top;
+  list.classList.add("sorting"); card.classList.add("lifted");
+  window.scrollBy(0, grip.getBoundingClientRect().top - before);
+  let y = e.clientY, to = -1, frame = 0;
+  const mark = () => {
+    const others = cards().filter((c) => c !== card);
+    to = others.filter((c) => { const r = c.getBoundingClientRect(); return y > r.top + r.height / 2; }).length;
+    for (const c of cards()) c.classList.remove("drop-before", "drop-after");
+    if (others[to]) others[to]!.classList.add("drop-before"); else others.at(-1)?.classList.add("drop-after");
+  };
+  const scroll = () => {
+    const step = y < 60 ? -12 : y > window.innerHeight - 60 ? 12 : 0;
+    if (step) { window.scrollBy(0, step); mark(); }
+    frame = requestAnimationFrame(scroll);
+  };
+  const move = (ev: PointerEvent) => { y = ev.clientY; mark(); };
+  const end = (drop: boolean) => {
+    cancelAnimationFrame(frame);
+    window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up);
+    window.removeEventListener("pointercancel", cancel); window.removeEventListener("keydown", key);
+    list.classList.remove("sorting"); card.classList.remove("lifted");
+    for (const c of cards()) c.classList.remove("drop-before", "drop-after");
+    if (drop && to >= 0) reorder(id, to);
+  };
+  const up = () => end(true), cancel = () => end(false), key = (ev: KeyboardEvent) => { if (ev.key === "Escape") end(false); };
+  window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+  window.addEventListener("pointercancel", cancel); window.addEventListener("keydown", key);
+  frame = requestAnimationFrame(scroll);
+});
 $("debtList").addEventListener("input", (e: any) => { const t = e.target, d = byId(plan.debts, t.dataset.dt); if (!d || !t.dataset.f) return; setField(d, t.dataset.f, t); planChanged(false); });
 $("debtList").addEventListener("click", (e: any) => {
   const btn = e.target.closest("button[data-act]"); if (!btn) return; const d = byId(plan.debts, btn.dataset.dt); if (!d) return;

@@ -72,7 +72,13 @@ async function main() {
   await ob("ob_cur_acc", "4000"); await ob("ob_sav", "3000"); await ob("ob_inv", "10000"); await next();
   await click("#ob_adddebt"); await sleep(100);
   await ev(`(()=>{const set=(f,v)=>{const e=document.querySelector('#ob_debts [data-df="'+f+'"]');e.value=v};set("name","Card");set("balance","1500");set("apr","19.9");set("minPayment","45")})()`);
+  await shot("02b-onboard-debts.png");
   await next(); await click('[data-style="balanced"]'); await shot("03-onboard-style.png"); await next();
+  await ob("ob_goals", "5000"); await next();
+  check((await text("#ob_msg")).includes("more than"), "goals money cannot exceed savings");
+  await ob("ob_goals", "1000");
+  check((await text("#ob_split")).includes("$2,000") && (await text("#ob_split")).includes("$1,000"), "savings are shared between emergency and goals", await text("#ob_split"));
+  await shot("03b-onboard-split.png"); await next();
   check((await text("#ob_body")).includes("first month") && (await count(".ob-pour")) === 5, "the preview pours into five buckets", String(await count(".ob-pour")));
   await sleep(1400);
   await shot("04-onboard-preview.png");
@@ -80,6 +86,8 @@ async function main() {
   check(await ev(`document.querySelector("#onboard").hidden`) === true, "finishing onboarding closes it");
   let st0 = await state();
   check(st0.plan.config.currency === "$" && st0.plan.config.payday === 1 && st0.plan.debts.length === 1 && st0.plan.buckets.length === 5, "the onboarding answers became the saved plan");
+  const start = (id: string) => st0.plan.buckets.find((b: any) => b.id === id)?.startBalance;
+  check(start("emergency") === 2000 && start("goals") === 1000, "the savings split is saved", `${start("emergency")}/${start("goals")}`);
   check((await text("#status")).includes("saved on the server"), "page reaches the server");
   check((await text("#ciOut")).includes("move the money"), "check-in output renders");
   check(await count("#ciForm input") === 7, "five bucket boxes, one debt box and the due box");
@@ -113,6 +121,29 @@ async function main() {
   st = await waitState((s) => s.plan.buckets[0].thresholds[0].months === 0.1);
   check(st.plan.buckets[0].thresholds[0].months === 0.1, "changing a threshold is saved to the server", JSON.stringify(st.plan.buckets[0].thresholds));
   check((await text("#planStatus")).includes("saved"), "the editor says it saved", await text("#planStatus"));
+
+  // 3b) buckets can be reordered by dragging the handle (real mouse input) and with the arrow keys
+  const order = (s: { plan: any }) => s.plan.buckets.filter((b: any) => !b.archived).map((b: any) => `${b.id}:${b.tier}`).join(" ");
+  const original = order(await state());
+  const centre = async (sel: string) => await ev(`(()=>{const r=document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`) as { x: number; y: number };
+  const mouse = (type: string, x: number, y: number) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
+  await ev(`document.querySelector('[data-grip="emergency"]').scrollIntoView({block:"center"})`);
+  const from = await centre('[data-grip="emergency"]');
+  await mouse("mousePressed", from.x, from.y); await sleep(150);
+  const top = await centre('[data-grip="float"]');
+  await mouse("mouseMoved", top.x, top.y - 12); await sleep(150);
+  await shot("03c-dragging.png");
+  await mouse("mouseReleased", top.x, top.y - 12);
+  let moved = await waitState((s) => order(s).startsWith("emergency:1"));
+  check(order(moved).startsWith("emergency:1 float:2"), "dragging a bucket to the top makes it priority 1", order(moved));
+  await ev(`document.querySelector('[data-grip="emergency"]').focus()`);
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40 });
+  moved = await waitState((s) => order(s).startsWith("float:1 emergency:2"));
+  check(order(moved).startsWith("float:1 emergency:2"), "the arrow keys move a bucket too", order(moved));
+  check(await ev(`document.activeElement?.dataset.grip`) === "emergency", "focus stays on the moved bucket's handle");
+  await go(base + "/#buckets");
+  check(await ev(`document.querySelectorAll("#bkList .bk")[1].dataset.card`) === "emergency", "the new order survives a reload");
+  check(order(await state()) !== original, "the saved order differs from the starting one");
 
   // 4) add a bucket, give it a name and a limit, and see it in the check-in
   await click("#addBucket"); await sleep(200);
@@ -184,7 +215,7 @@ async function main() {
   let worst = 0;
   for (const h of ["checkin", "buckets", "progress", "forecast"]) { await go(base + "/#" + h); await sleep(300); worst = Math.max(worst, await ev(`document.documentElement.scrollWidth - document.documentElement.clientWidth`) as number); }
   check(worst <= 1, "no horizontal scrolling at phone width on any tab", String(worst));
-  await go(base + "/#buckets"); await sleep(300); await shot("06-mobile-buckets.png");
+  await go(base + "/#buckets"); await sleep(300); await ev(`document.querySelector("#bkList").scrollIntoView()`); await sleep(200); await shot("06-mobile-buckets.png");
 
   check(errors.length === 0, "no console errors or exceptions", errors.join(" | "));
   ws.close();

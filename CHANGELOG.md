@@ -3,6 +3,9 @@
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
 ## [Unreleased]
+- Buckets can be reordered by dragging them (or with the arrow keys); priorities renumber themselves.
+- Setup asks how much of your savings is already for goals, and explains that buckets need not match accounts.
+- Debts in setup have labelled boxes, with the minimum monthly payment explained.
 
 ## [0.1.0] - 2026-12-04
 First public release.

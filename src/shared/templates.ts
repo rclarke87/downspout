@@ -25,6 +25,8 @@ export interface Answers {
   current: number;
   savings: number;
   investments: number;
+  /** The part of `savings` already put by for goals. The rest is the emergency fund. Ignored by styles with no Goals fund. */
+  goalsSaved?: number;
   debts: { name: string; balance: number; apr: number; minPayment: number }[];
 }
 
@@ -46,14 +48,15 @@ export function planFromAnswers(a: Answers): Plan {
   const s = STYLES[a.style];
   const debts: Debt[] = a.debts.map((d, i) => ({ id: "debt" + (i + 1), name: d.name.trim() || "Debt " + (i + 1), balance: d.balance, apr: d.apr, minPayment: d.minPayment, archived: false }));
   const early = (d: Debt) => s.debtFirst || d.apr >= HIGH_APR;
+  const goalsSaved = s.goalsTarget > 0 ? Math.min(Math.max(0, a.goalsSaved ?? 0), a.savings) : 0;
   const buckets: Bucket[] = [
     bucket({ id: "float", name: "Current account", kind: "float", color: 0, tier: 1, countsToRunway: true, startBalance: a.current, thresholds: [{ kind: "months", of: "pay", months: s.bufferMonths }] }),
   ];
   for (const d of debts) {
     buckets.push(bucket({ id: "pot-" + d.id, name: `${d.name} payoff`, color: 3, tier: early(d) ? 2 : 4, debtId: d.id, thresholds: [{ kind: "debt", debtId: d.id }] }));
   }
-  buckets.push(bucket({ id: "emergency", name: "Emergency fund", color: 1, tier: 3, countsToRunway: true, startBalance: a.savings, thresholds: [{ kind: "runway", months: s.emergencyMonths }] }));
-  if (s.goalsTarget > 0) buckets.push(bucket({ id: "goals", name: "Goals fund", color: 2, tier: 5, weight: s.goalsWeight, thresholds: [{ kind: "amount", amount: s.goalsTarget }] }));
+  buckets.push(bucket({ id: "emergency", name: "Emergency fund", color: 1, tier: 3, countsToRunway: true, startBalance: a.savings - goalsSaved, thresholds: [{ kind: "runway", months: s.emergencyMonths }] }));
+  if (s.goalsTarget > 0) buckets.push(bucket({ id: "goals", name: "Goals fund", color: 2, tier: 5, weight: s.goalsWeight, startBalance: goalsSaved, thresholds: [{ kind: "amount", amount: s.goalsTarget }] }));
   buckets.push(bucket({ id: "freedom", name: "Freedom fund", color: 4, tier: 5, weight: s.freedomWeight, market: true, startBalance: a.investments, thresholds: [] }));
   return { config: { pay: a.pay, needs: a.needs, spend: a.spend, annual: 0, currency: a.currency, payday: a.payday }, buckets, debts, events: [] };
 }
