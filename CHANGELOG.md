@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
 ## [Unreleased]
+
+## [0.1.2] - 2026-12-04
 - Buckets page redesigned: one line per bucket grouped by priority, with its level and rule; select a bucket to edit it in labelled sections.
 
 ## [0.1.1] - 2026-12-04
