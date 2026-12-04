@@ -56,7 +56,7 @@ docker run -d --name downspout --restart unless-stopped \
   -p 8210:8210 -v downspout-data:/data ghcr.io/rclarke87/downspout:latest
 ```
 
-Images are built for `amd64` and `arm64` (Raspberry Pi, Apple silicon, Synology). The same image is on Docker Hub as `<namespace>/downspout` once published; see [Releases](../../releases).
+Images are built for `amd64` and `arm64` (Raspberry Pi, Apple silicon, Synology). Release notes are on the [Releases](../../releases) page.
 
 Prefer no Docker? You need [Bun](https://bun.sh): `bun install && bun run dev` serves on port 8210 with no login. Do not run it that way on a network.
 
