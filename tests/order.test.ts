@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { buildModel, limitOf, startState } from "../src/shared/model.ts";
 import { moveBucket } from "../src/shared/order.ts";
 import { defaultPlan } from "../src/shared/templates.ts";
 import type { Bucket } from "../src/shared/model.ts";
@@ -27,5 +28,14 @@ describe("reordering buckets", () => {
     const out = moveBucket(plan.buckets, "freedom", 0);
     expect(out.at(-1)).toMatchObject({ id: "goals", archived: true });
     expect(typeof validatePlan({ ...plan, buckets: out })).toBe("object");
+  });
+});
+
+describe("the limit shown on a bucket", () => {
+  test("stays at the real limit when the bucket holds more than it", () => {
+    const m = buildModel(defaultPlan()), st = startState(m);
+    st.bal.goals = 9000;
+    expect(limitOf(m, st, m.buckets.find((b) => b.id === "goals")!)).toBe(5000);
+    expect(limitOf(m, st, m.buckets.find((b) => b.id === "freedom")!)).toBeNull();
   });
 });

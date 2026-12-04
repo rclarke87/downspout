@@ -448,32 +448,84 @@ function thrRow(b: Bucket, t: Threshold, ti: number): string {
   else val = `<select data-bk="${esc(b.id)}" data-t="${ti}" data-tf="debt" aria-label="Debt">${plan.debts.map((d) => `<option value="${esc(d.id)}"${d.id === t.debtId ? " selected" : ""}>${esc(d.name)}</option>`).join("")}</select>`;
   return `<div class="thr"><select data-bk="${esc(b.id)}" data-t="${ti}" data-tf="kind" aria-label="Full at">${kinds.map(([k, l]) => `<option value="${k}"${k === cur ? " selected" : ""}>${l}</option>`).join("")}</select>${val}<button type="button" data-act="delthr" data-bk="${esc(b.id)}" data-t="${ti}" aria-label="Remove threshold">Remove</button></div>`;
 }
+/** Which bucket cards are open for editing. Kept across re-renders. */
+const openBuckets = new Set<string>();
+/** The one-line version of a bucket's rules, shown while its card is closed. */
+function bucketSummary(b: Bucket): string {
+  const debt = (id: string | null) => plan.debts.find((d) => d.id === id)?.name ?? "a debt";
+  const limits = b.thresholds.map((t) => t.kind === "amount" ? money(t.amount) : t.kind === "months" ? `${t.months} month${t.months === 1 ? "" : "s"} of ${t.of === "pay" ? "pay" : "essentials"}` : t.kind === "runway" ? `${t.months} months of cash cover` : `the ${debt(t.debtId)} balance`);
+  const parts = [limits.length ? `Full at ${limits.join(" or ")}${limits.length > 1 ? ", whichever is more" : ""}` : "Never full: takes what is left"];
+  const mates = plan.buckets.filter((x) => !x.archived && x.tier === b.tier);
+  if (!b.archived && mates.length > 1) parts.push(`${Math.round((b.weight / mates.reduce((s, x) => s + x.weight, 0)) * 100)}% share`);
+  if (b.monthlyCap !== null) parts.push(`up to ${money(b.monthlyCap)} a month`);
+  return parts.join(" · ");
+}
+/** What the bucket holds now (last done check-in, else its starting balance) and how full that makes it. */
+function bucketLevel(b: Bucket): { balance: number; target: number | null } {
+  const last = all.filter((c) => c.done).slice(-1)[0];
+  const st = last ? M.stateFromAfter(model, last.after) : M.startState(model);
+  const mb = model.buckets.find((x) => x.id === b.id);
+  return { balance: st.bal[b.id] ?? b.startBalance, target: mb ? M.limitOf(model, st, mb) : null };
+}
+function levelHtml(b: Bucket): string {
+  const { balance, target } = bucketLevel(b);
+  const pct = target === null ? 100 : target > 0 ? Math.max(0, Math.min(100, (balance / target) * 100)) : 100;
+  return `<span class="num">${esc(money(balance))}${target !== null ? `<small> ${balance > target + 0.5 ? "· limit" : "of"} ${esc(money(target))}</small>` : ""}</span><span class="bar${target === null ? " sink" : ""}"><b style="width:${pct.toFixed(1)}%"></b></span>`;
+}
 function bucketCard(b: Bucket): string {
-  const isFloat = b.kind === "float", id = esc(b.id);
-  return `<div class="bk${b.archived ? " off" : ""}" style="--c:var(${cv(b.color)})" data-card="${id}">
+  const isFloat = b.kind === "float", id = esc(b.id), open = openBuckets.has(b.id);
+  const field = (label: string, f: string, attrs: string) => `<label class="f">${label}<input data-bk="${id}" data-f="${f}" ${attrs}></label>`;
+  return `<div class="bk${b.archived ? " off" : ""}${open ? " open" : ""}" style="--c:var(${cv(b.color)})" data-card="${id}">
     <div class="head">
       ${b.archived ? "<span></span>" : `<button type="button" class="grip" data-grip="${id}" title="Drag to reorder, or use the up and down arrow keys" aria-label="Reorder ${esc(b.name)}. Use the up and down arrow keys.">⠿</button>`}
-      <label class="f">Name<input type="text" data-bk="${id}" data-f="name" value="${esc(b.name)}" maxlength="40"></label>
-      <label class="f">Priority<input type="number" min="1" max="99" step="1" data-bk="${id}" data-f="tier" value="${b.tier}"></label>
-      <label class="f">Weight<input type="number" min="0.1" step="any" data-bk="${id}" data-f="weight" value="${b.weight}"></label>
-      <label class="f">Colour<select data-bk="${id}" data-f="color">${COLOR_NAMES.map((n, i) => `<option value="${i}"${i === b.color ? " selected" : ""}>${n}</option>`).join("")}</select></label>
+      <button type="button" class="sum" data-act="toggle" data-bk="${id}" aria-expanded="${open}" aria-controls="bkb-${id}">
+        <span class="who"><b data-title="${id}">${esc(b.name)}</b><small data-sum="${id}">${esc(bucketSummary(b))}</small></span>
+        <span class="lvl" data-lvl="${id}">${levelHtml(b)}</span>
+        <span class="more">${open ? "Close" : "Edit"}</span>
+      </button>
     </div>
-    <div class="row2">
-      <label class="f">Monthly cap (blank = none)<input type="number" min="0" step="any" data-bk="${id}" data-f="monthlyCap" value="${b.monthlyCap ?? ""}"></label>
-      <label class="f">${isFloat ? "Balance today (whole account)" : "Starting balance"}<input type="number" min="0" step="any" data-bk="${id}" data-f="startBalance" value="${b.startBalance}"></label>
-      <label class="f">Pays off a debt<select data-bk="${id}" data-f="debtId"${isFloat ? " disabled" : ""}><option value="">None</option>${plan.debts.map((d) => `<option value="${esc(d.id)}"${d.id === b.debtId ? " selected" : ""}>${esc(d.name)}</option>`).join("")}</select></label>
-      <div><label class="chk"><input type="checkbox" data-bk="${id}" data-f="countsToRunway"${b.countsToRunway ? " checked" : ""}> Counts towards cash cover (months of essentials you could pay)</label>
-        <label class="chk"><input type="checkbox" data-bk="${id}" data-f="market"${b.market ? " checked" : ""}> Value moves with a market</label></div>
+    <div class="body" id="bkb-${id}"${open ? "" : " hidden"}>
+      <fieldset><legend>Basics</legend><div class="grid">
+        ${field("Name", "name", `type="text" value="${esc(b.name)}" maxlength="40"`)}
+        ${field(isFloat ? "Balance today (whole account)" : "Starting balance", "startBalance", `type="number" min="0" step="any" value="${b.startBalance}"`)}
+        <label class="f">Colour<select data-bk="${id}" data-f="color">${COLOR_NAMES.map((n, i) => `<option value="${i}"${i === b.color ? " selected" : ""}>${n}</option>`).join("")}</select></label>
+      </div></fieldset>
+      <fieldset><legend>When is it full?</legend>
+        <p class="note">${b.thresholds.length > 1 ? "It stops taking money at the largest of these limits." : b.thresholds.length ? "It stops taking money at this limit." : "No limit: it never fills, so it takes whatever is left."}</p>
+        ${b.thresholds.map((t, i) => thrRow(b, t, i)).join("")}
+        <div><button type="button" data-act="addthr" data-bk="${id}">Add a limit</button></div>
+      </fieldset>
+      <fieldset><legend>How it fills</legend><div class="grid">
+        ${field("Priority (1 fills first)", "tier", `type="number" min="1" max="99" step="1" value="${b.tier}"`)}
+        ${field("Weight (share when priorities tie)", "weight", `type="number" min="0.1" step="any" value="${b.weight}"`)}
+        ${field("Most per month (blank = any)", "monthlyCap", `type="number" min="0" step="any" value="${b.monthlyCap ?? ""}"`)}
+      </div></fieldset>
+      <fieldset><legend>Options</legend><div class="grid">
+        <label class="f">Pays off a debt<select data-bk="${id}" data-f="debtId"${isFloat ? " disabled" : ""}><option value="">None</option>${plan.debts.map((d) => `<option value="${esc(d.id)}"${d.id === b.debtId ? " selected" : ""}>${esc(d.name)}</option>`).join("")}</select></label>
+        <label class="chk"><input type="checkbox" data-bk="${id}" data-f="countsToRunway"${b.countsToRunway ? " checked" : ""}> Counts towards cash cover</label>
+        <label class="chk"><input type="checkbox" data-bk="${id}" data-f="market"${b.market ? " checked" : ""}> Value moves with a market</label>
+      </div></fieldset>
+      <div class="reads" data-reads="${id}">${esc(describeBucket(b))}</div>
+      <div class="row-actions">${isFloat ? '<span class="note">The current account: there is always exactly one.</span>' : `<button type="button" data-act="archive" data-bk="${id}">${b.archived ? "Restore" : "Archive"}</button>${usedBucket(b.id) ? '<span class="note">Used by saved check-ins, so it can be archived but not deleted.</span>' : `<button type="button" data-act="delete" data-bk="${id}">Delete</button>`}`}</div>
     </div>
-    <div><span class="note">${b.thresholds.length ? "Limit: it stops taking money at the largest of these" : "No limit: this bucket never fills, so it takes whatever is left"}</span>${b.thresholds.map((t, i) => thrRow(b, t, i)).join("")}<button type="button" data-act="addthr" data-bk="${id}">Add threshold</button></div>
-    <div class="reads" data-reads="${id}">${esc(describeBucket(b))}</div>
-    <div class="row-actions">${isFloat ? '<span class="note">The current account: there is always exactly one.</span>' : `<button type="button" data-act="archive" data-bk="${id}">${b.archived ? "Restore" : "Archive"}</button>${usedBucket(b.id) ? '<span class="note">Used by saved check-ins, so it can be archived but not deleted.</span>' : `<button type="button" data-act="delete" data-bk="${id}">Delete</button>`}`}</div>
   </div>`;
+}
+/** Updates the closed-card text of every bucket in place, so typing never loses focus. */
+function refreshSummaries() {
+  for (const b of plan.buckets) {
+    const set = (sel: string, html: string) => { const el = document.querySelector(`[${sel}="${b.id}"]`); if (el) el.innerHTML = html; };
+    set("data-title", esc(b.name)); set("data-sum", esc(bucketSummary(b))); set("data-lvl", levelHtml(b)); set("data-reads", esc(describeBucket(b)));
+  }
 }
 function renderBuckets() {
   const active = plan.buckets.filter((b) => !b.archived), arch = plan.buckets.filter((b) => b.archived);
   const ordered = [...active].map((b, i) => ({ b, i })).sort((x, y) => x.b.tier - y.b.tier || x.i - y.i).map((x) => x.b);
-  $("bkList").innerHTML = ordered.map(bucketCard).join("") + (arch.length ? `<h2 style="margin:12px 0 8px">Archived</h2>` + arch.map(bucketCard).join("") : "");
+  const heading = (b: Bucket, i: number) => {
+    if (ordered[i - 1]?.tier === b.tier) return "";
+    const shared = ordered.filter((x) => x.tier === b.tier).length > 1;
+    return `<h3 class="tierlbl">Priority ${b.tier}<span>${[i === 0 ? "fills first" : "then", shared ? "these fill together" : ""].filter(Boolean).join(", ")}</span></h3>`;
+  };
+  $("bkList").innerHTML = ordered.map((b, i) => heading(b, i) + bucketCard(b)).join("") + (arch.length ? `<h3 class="tierlbl">Archived<span>takes no money</span></h3>` + arch.map(bucketCard).join("") : "");
   $("debtList").innerHTML = plan.debts.length ? plan.debts.map((d) => `<div class="rowline">
       <label class="f">Name<input type="text" data-dt="${esc(d.id)}" data-f="name" value="${esc(d.name)}" maxlength="40"></label>
       <label class="f">Balance<input type="number" min="0" step="any" data-dt="${esc(d.id)}" data-f="balance" value="${d.balance}"></label>
@@ -492,7 +544,7 @@ function renderBuckets() {
   }
 function planChanged(structural = false) {
   rebuild(); queuePlanSave();
-  if (structural) renderBuckets();
+  if (structural) renderBuckets(); else refreshSummaries();
 }
 /** Turn onboarding answers into the live plan. History is kept: any bucket or debt a saved check-in uses stays, archived. */
 async function applyAnswers(ans: Answers) {
@@ -661,7 +713,6 @@ $("bkList").addEventListener("input", (e: any) => {
     else if (t.dataset.tf === "debt") th.debtId = t.value;
     else if (t.dataset.tf === "kind") return; // handled on change
   } else if (t.dataset.f) setField(b, t.dataset.f, t);
-  const r = document.querySelector(`[data-reads="${id}"]`); if (r) r.textContent = describeBucket(b);
   planChanged(false);
 });
 $("bkList").addEventListener("change", (e: any) => {
@@ -677,6 +728,12 @@ $("bkList").addEventListener("click", (e: any) => {
   const btn = e.target.closest("button[data-act]"); if (!btn) return;
   const b = byId(plan.buckets, btn.dataset.bk);
   switch (btn.dataset.act) {
+    case "toggle": if (b) {
+      const open = !openBuckets.has(b.id), card = btn.closest(".bk") as HTMLElement;
+      if (open) openBuckets.add(b.id); else openBuckets.delete(b.id);
+      card.classList.toggle("open", open); (card.querySelector(".body") as HTMLElement).hidden = !open;
+      btn.setAttribute("aria-expanded", String(open)); btn.querySelector(".more").textContent = open ? "Close" : "Edit";
+    } break;
     case "addthr": if (b) { b.thresholds.push({ kind: "amount", amount: 1000 }); planChanged(true); } break;
     case "delthr": if (b) { b.thresholds.splice(Number(btn.dataset.t), 1); planChanged(true); } break;
     case "archive": if (b) { b.archived = !b.archived; planChanged(true); } break;
@@ -686,8 +743,12 @@ $("bkList").addEventListener("click", (e: any) => {
 $("addBucket").addEventListener("click", () => {
   const active = plan.buckets.filter((b) => !b.archived), used = new Set(active.map((b) => b.color));
   const color = [...Array(M.PALETTE_SIZE).keys()].find((i) => !used.has(i)) ?? 0;
-  plan.buckets.push({ id: uniqueId("new bucket", plan.buckets.map((b) => b.id)), name: "New bucket", kind: "pot", color, tier: Math.max(0, ...active.map((b) => b.tier)) + 1, weight: 1, thresholds: [{ kind: "amount", amount: 1000 }], monthlyCap: null, countsToRunway: false, debtId: null, market: false, startBalance: 0, archived: false });
+  const id = uniqueId("new bucket", plan.buckets.map((b) => b.id));
+  openBuckets.add(id);
+  plan.buckets.push({ id, name: "New bucket", kind: "pot", color, tier: Math.max(0, ...active.map((b) => b.tier)) + 1, weight: 1, thresholds: [{ kind: "amount", amount: 1000 }], monthlyCap: null, countsToRunway: false, debtId: null, market: false, startBalance: 0, archived: false });
   planChanged(true);
+  const name = document.querySelector(`input[data-bk="${id}"][data-f="name"]`) as HTMLInputElement | null;
+  name?.scrollIntoView({ block: "center" }); name?.select();
 });
 $("resetPlan").addEventListener("click", () => startOnboarding(true));
 

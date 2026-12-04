@@ -117,9 +117,15 @@ async function main() {
   // 3) buckets tab: change the float's overflow point so transfers appear
   await hash("buckets");
   check(await count("#bkList .bk") === 5, "buckets tab lists the five buckets");
+  check(await count("#bkList .bk.open") === 0 && (await text("#bkList")).includes("never full"), "buckets start closed, with their rule in one line", await text("#bkList"));
+  await shot("03a-buckets-closed.png");
+  await click('[data-act="toggle"][data-bk="float"]'); await sleep(100);
+  check(await ev(`!document.querySelector("#bkb-float").hidden && document.querySelector('[data-act="toggle"][data-bk="float"]').getAttribute("aria-expanded")==="true"`) === true, "selecting a bucket opens its form");
   await type('[data-bk="float"][data-tf="value"]', "0.1");
   st = await waitState((s) => s.plan.buckets[0].thresholds[0].months === 0.1);
   check(st.plan.buckets[0].thresholds[0].months === 0.1, "changing a threshold is saved to the server", JSON.stringify(st.plan.buckets[0].thresholds));
+  check((await text('[data-sum="float"]')).includes("0.1 months of pay"), "the one-line summary follows the edit", await text('[data-sum="float"]'));
+  await shot("03a-buckets-open.png");
   check((await text("#planStatus")).includes("saved"), "the editor says it saved", await text("#planStatus"));
 
   // 3b) buckets can be reordered by dragging the handle (real mouse input) and with the arrow keys
@@ -171,6 +177,7 @@ async function main() {
 
   // 6) a bucket used by check-ins cannot be deleted from the editor
   await hash("buckets");
+  await click('[data-act="toggle"][data-bk="emergency"]'); await sleep(100);
   check((await text("#bkList")).includes("used by saved check-ins"), "a bucket with history can be archived but not deleted");
 
   // 7) one-offs and debts
@@ -214,8 +221,11 @@ async function main() {
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 900, deviceScaleFactor: 1, mobile: true });
   let worst = 0;
   for (const h of ["checkin", "buckets", "progress", "forecast"]) { await go(base + "/#" + h); await sleep(300); worst = Math.max(worst, await ev(`document.documentElement.scrollWidth - document.documentElement.clientWidth`) as number); }
-  check(worst <= 1, "no horizontal scrolling at phone width on any tab", String(worst));
   await go(base + "/#buckets"); await sleep(300); await ev(`document.querySelector("#bkList").scrollIntoView()`); await sleep(200); await shot("06-mobile-buckets.png");
+  await click('[data-act="toggle"][data-bk="float"]'); await sleep(150); await shot("07-mobile-open.png");
+  worst = Math.max(worst, await ev(`document.documentElement.scrollWidth - document.documentElement.clientWidth`) as number);
+
+  check(worst <= 1, "no horizontal scrolling at phone width on any tab", String(worst));
 
   check(errors.length === 0, "no console errors or exceptions", errors.join(" | "));
   ws.close();

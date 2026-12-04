@@ -94,8 +94,11 @@
     <section class="tab" id="tab-buckets" role="tabpanel" aria-labelledby="tabb-buckets" hidden>
       <div class="panel">
         <header><h2>How money flows</h2><span class="note" id="planStatus"></span></header>
+        <p class="lead-note">Spare money fills <b>priority 1</b> first, then spills into the next. Drag <b>⠿</b> to change the order, and select a bucket to edit it.</p>
+        <details class="how"><summary>How the flow works</summary>
         <p class="note">Each payday, whatever is left after your costs flows into your first bucket until it is <b>full</b>. What it cannot hold <b>spills</b> into the next one. <b>Priority 1</b> fills first, then 2, and so on. A bucket is full at the largest of its limits: a fixed amount, months of pay or essentials, or the balance of a debt. Buckets with the same priority fill together, each taking a share set by its <b>weight</b>, and if one fills the other takes its unused share. A bucket can also have a <b>monthly cap</b>, the most it takes in a month. A bucket with no limit never fills, so it catches whatever is left. Balances can go down too: record spending in a check-in, or plan a one-off below, and the same rules refill them.</p>
         <p class="note">To change the order, <b>drag</b> a bucket by its <b>⠿</b> handle, or select the handle and use the arrow keys. Drop it between two buckets that share a priority and it joins them. To make any two share, give them the same priority number.</p>
+        </details>
         <p class="note" id="planError" style="color:var(--warn)"></p>
       </div>
       <div class="panel"><header><h2>Buckets</h2><div class="row-actions"><button type="button" id="addBucket">Add bucket</button><button type="button" id="resetPlan">Run the setup again</button></div></header><div id="bkList"></div></div>

@@ -152,6 +152,11 @@ export function roomOf(m: Model, st: State, b: Bucket): number {
   if (b.thresholds.length === 0) return Infinity;
   return Math.max(0, ...b.thresholds.map((t) => thresholdRoom(m, st, b, t)));
 }
+/** The balance at which this bucket counts as full, even when it already holds more. null for a sink. For display. */
+export function limitOf(m: Model, st: State, b: Bucket): number | null {
+  if (b.thresholds.length === 0) return null;
+  return Math.max(0, (st.bal[b.id] ?? 0) + Math.max(...b.thresholds.map((t) => thresholdRoom(m, st, b, t))));
+}
 /** The overflow point as a balance, or null for a sink. */
 export function targetOf(m: Model, st: State, b: Bucket): number | null {
   const r = roomOf(m, st, b);
