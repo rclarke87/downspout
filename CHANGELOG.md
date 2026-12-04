@@ -14,6 +14,7 @@ First public release.
 - Progress, forecast, milestones, CSV and JSON export, JSON restore.
 - Docker image (amd64, arm64), read-only rootfs, health check.
 - Plain wording throughout: priority, full, spill, monthly cap.
+- Bundled fonts ship with their SIL Open Font License texts.
 
 ## [0.1.0-rc.2] - 2026-11-30
 - Release candidate 2: the image builder now shares the CI host network so it can reach the registry (rc.1 built but could not push). Not for production use.
