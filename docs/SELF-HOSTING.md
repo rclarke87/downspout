@@ -82,6 +82,7 @@ Optional. It adds a "Sign in with Authentik" button next to the username and pas
 
 1. In Authentik, create an **application** with an **OAuth2/OpenID provider**:
    - Client type: **Confidential**.
+   - Grant types, if your version shows them: **Authorization Code**.
    - Redirect URI (strict): `https://money.example.com/api/auth/oidc/callback`
    - Signing key: choose one, for example the built-in self-signed certificate.
    - Under the application's bindings, choose who may open it. Without a binding, every Authentik user can.
