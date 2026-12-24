@@ -3,6 +3,8 @@
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow [SemVer](https://semver.org).
 
 ## [Unreleased]
+
+## [0.2.0] - 2026-12-24
 - **Breaking:** `DOWNSPOUT_TOKEN` and bearer-token access to the API are gone. For scripted backups use `docker exec downspout bun run src/server/cli.ts export > backup.json`.
 - Optional "Sign in with Authentik" (OpenID Connect) next to the password, limited to the people you list. See docs/SELF-HOSTING.md.
 - Sign-in uses a username and a password. Existing installs keep signing in with the password alone until you add a username in Settings.
