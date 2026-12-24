@@ -11,7 +11,7 @@ Canonical repo: the maintainer's self-hosted GitLab. Public mirror: `github.com/
 ## Rules
 - **No personal data, ever.** No real salary, balances, employer, lender names or addresses in code, tests, fixtures, docs, commits or screenshots. Samples use `SAMPLE_ANSWERS` in `src/shared/templates.ts` (pay 3000, needs 1500). The maintainer's own private instance and data are separate and must never be imported here. Outreach copy (Reddit etc.) lives outside the repo and is never committed.
 - **Pushing:** commit locally. Push `main` or tags only when Rutger asks in that message. A tag starts the release pipeline.
-- **No outbound requests from the app.** Fonts and scripts are self-hosted; the CSP enforces it. The only external link is the user-clicked Ko-fi link in the tip card.
+- **No outbound requests from the app**, except server calls to the user's own sign-in provider when single sign-on is configured (`src/server/oidc.ts`). Fonts and scripts are self-hosted; the CSP enforces it. The only external link is the user-clicked Ko-fi link in the tip card.
 - **Plain language in the UI and docs.** Say "cash cover", "limit", "buffer". Avoid jargon, and never describe the app as a budgeting tool.
 - `pkill -f` with a pattern that appears in the command kills the shell running it. Use `pgrep` and kill by PID.
 - Bun and `bun`/`bunx` only; never npm.
@@ -28,7 +28,7 @@ Canonical repo: the maintainer's self-hosted GitLab. Public mirror: `github.com/
 - `src/shared/model.ts`: the whole money engine. Pure, no DOM or I/O, imported by the server, the browser bundle and the tests. `buildModel` then `allocate` / `step` / `runSim`; `compute` and `effective` turn typed check-in values into results. `setCurrency` sets the symbol used in the engine's own sentences. Change a rule here and the UI, forecast and tests all follow.
 - `src/shared/templates.ts`: `planFromAnswers` turns onboarding answers into a `Plan` for the Lean, Balanced or Comfortable style. `defaultPlan()` is the sample plan used by tests.
 - `src/shared/plan.ts`: validates and sanitises a `Plan`; the browser runs the same validator before saving.
-- `src/server/index.ts`: `createServer()` (also used by tests and smoke). One `Bun.serve`: static files from `dist/`, `/healthz`, JSON API under `/api/`. Auth in `src/server/auth.ts` (argon2id, session cookie, failure limiter); storage in `src/server/db.ts` (`Store`). State lives in `plan_*` tables, check-ins as JSON per month, plus `auth`, `sessions`, `meta`.
+- `src/server/index.ts`: `createServer()` (also used by tests and smoke). One `Bun.serve`: static files from `dist/`, `/healthz`, JSON API under `/api/`. Auth in `src/server/auth.ts` (argon2id, session cookie, failure limiter), optional OpenID Connect sign-in in `src/server/oidc.ts` (no library, WebCrypto; `tests/mock-oidc.ts` is the test provider); no API tokens; storage in `src/server/db.ts` (`Store`). State lives in `plan_*` tables, check-ins as JSON per month, plus `auth`, `sessions`, `meta`.
 - `src/web/app.ts` is rendering and I/O only. `src/web/onboarding.ts` is the guided setup (one question per screen, preview from the real engine), reused for "Run the setup again" (history is kept: buckets history uses are archived, not deleted).
 - Tip card: the server decides `tip.due` (after the 3rd done check-in, then at most every 60 days; later/thanks/never recorded in `meta`). `DOWNSPOUT_TIP=off` disables it.
 - A bucket or debt that a saved check-in references cannot be deleted (409); archive it. JSON export (`version: 2`) is also the restore path.

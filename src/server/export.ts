@@ -1,4 +1,5 @@
 import type { Checkin, Plan } from "../shared/model.ts";
+import type { Store } from "./db.ts";
 
 const csvCell = (v: unknown): string => {
   let s = v === null || v === undefined ? "" : String(v);
@@ -27,3 +28,7 @@ export function exportCsv(checkins: Checkin[], plan: Plan | null): string {
   ]);
   return [head, ...rows].map((r) => r.map(csvCell).join(",")).join("\n") + "\n";
 }
+
+/** The backup file: the plan and every check-in, never the sign-in details. Settings can restore it. */
+export const backupJson = (store: Store): string =>
+  JSON.stringify({ version: 2, exportedAt: new Date().toISOString(), plan: store.getPlan(), checkins: store.listCheckins() }, null, 2);

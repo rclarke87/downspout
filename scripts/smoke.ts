@@ -7,6 +7,7 @@ import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer } from "../src/server/index.ts";
+import { CLIENT, startMockOidc } from "../tests/mock-oidc.ts";
 
 const shotDir = process.argv[2];
 const dir = mkdtempSync(join(tmpdir(), "mb-smoke-"));
@@ -45,7 +46,7 @@ async function main() {
   const text = async (sel: string) => String(await ev(`document.querySelector(${JSON.stringify(sel)})?.innerText ?? ""`)).toLowerCase();
   const count = (sel: string) => ev(`document.querySelectorAll(${JSON.stringify(sel)}).length`) as Promise<number>;
   const state = async () => await ev(`fetch("/api/state").then(r=>r.json())`) as { checkins: any[]; plan: any };
-  const shot = async (name: string) => { if (!shotDir) return; mkdirSync(shotDir, { recursive: true }); const r = await send("Page.captureScreenshot", { format: "png" }); writeFileSync(join(shotDir, name), Buffer.from(r.result.data, "base64")); };
+  const shot = async (name: string) => { if (!shotDir) return; mkdirSync(shotDir, { recursive: true }); await send("Page.bringToFront"); const r = await send("Page.captureScreenshot", { format: "png" }); writeFileSync(join(shotDir, name), Buffer.from(r.result.data, "base64")); };
   const waitState = async (ok: (s: { checkins: any[]; plan: any }) => boolean) => { let s = await state(); for (let i = 0; i < 25 && !ok(s); i++) { await sleep(200); s = await state(); } return s; };
   const setMonth = (k: string) => ev(`(()=>{const m=document.querySelector("#ci_month");m.value="${k}";m.dispatchEvent(new Event("change",{bubbles:true}))})()`);
   const hash = async (h: string) => { await ev(`location.hash=${JSON.stringify(h)}`); await sleep(350); };
@@ -54,7 +55,9 @@ async function main() {
   if (process.env.SMOKE_DEBUG) console.log("page errors:", errors);
   check(await ev(`!document.querySelector("#setup").hidden && document.querySelector("#app").hidden`) === true, "first visit asks for a password, not the app");
   await shot("00-setup.png");
-  await type("#pw1", "short"); await type("#pw2", "short"); await click("#setupGo"); await sleep(200);
+  await type("#pw1", "smoke test password"); await type("#pw2", "smoke test password"); await click("#setupGo"); await sleep(200);
+  check((await text("#setupMsg")).includes("username"), "setup will not continue without a username");
+  await type("#user1", "sam"); await type("#pw1", "short"); await type("#pw2", "short"); await click("#setupGo"); await sleep(200);
   check((await text("#setupMsg")).includes("at least 10"), "a short password is refused in the page");
   await type("#pw1", "smoke test password"); await type("#pw2", "smoke test password"); await click("#setupGo"); await sleep(1200);
   check(await ev(`!document.querySelector("#onboard").hidden`) === true, "after the password, onboarding opens");
@@ -226,6 +229,35 @@ async function main() {
   worst = Math.max(worst, await ev(`document.documentElement.scrollWidth - document.documentElement.clientWidth`) as number);
 
   check(worst <= 1, "no horizontal scrolling at phone width on any tab", String(worst));
+
+  // 11) sign out, then in again with the username and password
+  await send("Emulation.clearDeviceMetricsOverride");
+  await go(base + "/"); await click("#logout"); await sleep(500);
+  check(await ev(`!document.querySelector("#login").hidden && !document.querySelector("#user").hidden && document.querySelector("#sso").hidden`) === true, "sign-in asks for username and password, with no provider button unless one is set up");
+  await shot("08-login.png");
+  await type("#user", "sam"); await type("#pw", "smoke test password"); await click("#loginGo"); await sleep(900);
+  check(await ev(`!document.querySelector("#app").hidden`) === true, "the username and password sign in");
+
+  // 12) single sign-on. The app is on localhost and the provider on 127.0.0.1, so the browser treats them as different sites.
+  const idp = await startMockOidc();
+  const probe = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response() }), port = probe.port!; await probe.stop(true);
+  const sso = createServer({ port, dataDir: join(dir, "sso"), distDir: "dist", hostname: "127.0.0.1", oidc: { issuer: idp.issuer, clientId: CLIENT.id, clientSecret: CLIENT.secret, publicUrl: `http://localhost:${port}`, users: ["sam"], name: "Authentik" } });
+  try {
+    const visible = (sel: string) => ev(`document.querySelector(${JSON.stringify(sel)}).offsetParent !== null`);
+    await go(`http://localhost:${port}/`);
+    check(await visible("#ssoGo") === true && await visible("#pw") === false && await visible("#setup") === false, "with single sign-on and no password, only the provider button shows");
+    idp.opts.claims = { preferred_username: "eve" };
+    await click("#ssoGo"); await sleep(1300);
+    check((await text("#loginMsg")).includes("not on this server") && await visible("#app") === false, "someone not on the list is turned away with a reason", await text("#loginMsg"));
+    check(await ev("location.search") === "", "the problem code is tidied from the address");
+    idp.opts.claims = {};
+    await click("#ssoGo"); await sleep(1500);
+    check(await ev(`fetch("/api/state").then(r=>r.status)`) === 200 && await ev(`!document.querySelector("#onboard").hidden`) === true, "the provider signs an allowed person in and setup opens");
+    check(await ev(`fetch("/api/auth/password",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:"sam",password:"a second way in"})}).then(r=>r.status)`) === 200, "a signed-in person can add a password");
+    await ev(`fetch("/api/auth/logout",{method:"POST"}).then(r=>r.status)`); await go(`http://localhost:${port}/`);
+    check(await visible("#ssoGo") === true && await visible("#pw") === true && await visible("#user") === true, "both ways in are offered");
+    await shot("09-login-both.png");
+  } finally { sso.stop(); idp.stop(); }
 
   check(errors.length === 0, "no console errors or exceptions", errors.join(" | "));
   ws.close();

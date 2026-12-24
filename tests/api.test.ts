@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,9 +7,9 @@ import { TIP_AFTER_CHECKINS, createServer, exportCsv, tipDue, tipNext } from "..
 import { buildModel, compute, effective, type Checkin, type Plan, type Values } from "../src/shared/model.ts";
 import { defaultPlan } from "../src/shared/templates.ts";
 
-const TOKEN = "test-token-123";
+const USER = "sam", PASSWORD = "a password for tests";
 let dir: string, base: string, stop: () => void;
-const auth = { Authorization: `Bearer ${TOKEN}`, "Content-Type": "application/json" };
+const auth: Record<string, string> = { "Content-Type": "application/json" };
 const get = async (path: string) => (await fetch(`${base}${path}`, { headers: auth })).json() as Promise<any>;
 const put = (path: string, body: unknown) => fetch(`${base}${path}`, { method: "PUT", headers: auth, body: JSON.stringify(body) });
 
@@ -19,22 +20,24 @@ function sampleCheckin(month = "2026-11", note = "first", plan: Plan = defaultPl
   return { schema: 2, month, savedAt: new Date().toISOString(), done: true, note, in: v, assumed: e.assumed, avail: r.newMoney, alloc: r.a.to, payoffs: r.a.payoffs, after: r.after, nw: r.nw, market: 0, ticks: [] };
 }
 
-beforeAll(() => {
+beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), "ds-"));
   mkdirSync(join(dir, "dist"));
   writeFileSync(join(dir, "dist", "index.html"), "<h1>hi</h1>");
   writeFileSync(join(dir, "secret.txt"), "nope");
-  const s = createServer({ port: 0, dataDir: join(dir, "data"), distDir: join(dir, "dist"), token: TOKEN, hostname: "127.0.0.1" });
+  const s = createServer({ port: 0, dataDir: join(dir, "data"), distDir: join(dir, "dist"), username: USER, password: PASSWORD, hostname: "127.0.0.1" });
   base = `http://127.0.0.1:${s.server.port}`;
   stop = s.stop;
+  const login = await fetch(`${base}/api/auth/login`, { method: "POST", headers: auth, body: JSON.stringify({ username: USER, password: PASSWORD }) });
+  auth.Cookie = login.headers.get("set-cookie")!.split(";")[0]!;
 });
 afterAll(() => { stop(); rmSync(dir, { recursive: true, force: true }); });
 
-describe("bearer token and static files", () => {
+describe("access and static files", () => {
   test("health is public, the API is not", async () => {
     expect((await fetch(`${base}/healthz`)).status).toBe(200);
     expect((await fetch(`${base}/api/state`)).status).toBe(401);
-    expect((await fetch(`${base}/api/state`, { headers: { Authorization: "Bearer wrong" } })).status).toBe(401);
+    expect((await fetch(`${base}/api/state`, { headers: { Authorization: `Bearer ${PASSWORD}` } })).status).toBe(401);
     expect((await fetch(`${base}/api/state`, { headers: auth })).status).toBe(200);
   });
   test("serves the page with security headers and blocks path traversal", async () => {
@@ -63,8 +66,8 @@ describe("password login", () => {
     expect((await fetch(`${b}/api/state`)).status).toBe(401);
   });
   test("a weak password is refused, a good one signs you in with a hardened cookie", async () => {
-    expect((await json("/api/auth/setup", { password: "short" })).status).toBe(400);
-    const r = await json("/api/auth/setup", { password: "correct horse battery" });
+    expect((await json("/api/auth/setup", { username: "Sam", password: "short" })).status).toBe(400);
+    const r = await json("/api/auth/setup", { username: "Sam", password: "correct horse battery" });
     expect(r.status).toBe(200);
     const sc = r.headers.get("set-cookie")!;
     expect(sc).toContain("HttpOnly"); expect(sc).toContain("SameSite=Strict");
@@ -72,15 +75,15 @@ describe("password login", () => {
     expect((await fetch(`${b}/api/state`, { headers: { cookie } })).status).toBe(200);
   });
   test("setup can only happen once", async () => {
-    expect((await json("/api/auth/setup", { password: "another good password" })).status).toBe(409);
+    expect((await json("/api/auth/setup", { username: "Eve", password: "another good password" })).status).toBe(409);
   });
   test("the first state has no plan, so the app shows onboarding", async () => {
     const st = await (await fetch(`${b}/api/state`, { headers: { cookie } })).json() as any;
     expect(st.plan).toBeNull();
   });
   test("wrong password is refused; the right one logs in", async () => {
-    expect((await json("/api/auth/login", { password: "nope nope nope" })).status).toBe(401);
-    const r = await json("/api/auth/login", { password: "correct horse battery" });
+    expect((await json("/api/auth/login", { username: "sam", password: "nope nope nope" })).status).toBe(401);
+    const r = await json("/api/auth/login", { username: "sam", password: "correct horse battery" });
     expect(r.status).toBe(200);
     expect(cookieOf(r)).toContain("ds_session=");
   });
@@ -91,7 +94,7 @@ describe("password login", () => {
     expect(ok.status).toBe(200);
   });
   test("logout ends the session", async () => {
-    const r = await json("/api/auth/login", { password: "correct horse battery" });
+    const r = await json("/api/auth/login", { username: "sam", password: "correct horse battery" });
     const c = cookieOf(r);
     expect((await fetch(`${b}/api/state`, { headers: { cookie: c } })).status).toBe(200);
     await json("/api/auth/logout", {}, { cookie: c });
@@ -103,8 +106,63 @@ describe("password login", () => {
     expect(r.status).toBe(200);
     expect((await fetch(`${b}/api/state`, { headers: { cookie } })).status).toBe(401);       // the old session is gone
     expect((await fetch(`${b}/api/state`, { headers: { cookie: cookieOf(r) } })).status).toBe(200); // the new one works
-    expect((await json("/api/auth/login", { password: "correct horse battery" })).status).toBe(401);
-    expect((await json("/api/auth/login", { password: "a brand new password" })).status).toBe(200);
+    expect((await json("/api/auth/login", { username: "sam", password: "correct horse battery" })).status).toBe(401);
+    expect((await json("/api/auth/login", { username: "sam", password: "a brand new password" })).status).toBe(200);
+  });
+  test("setup needs a username, and a wrong username is refused just like a wrong password", async () => {
+    const s = createServer({ port: 0, dataDir: join(dir, "names"), distDir: join(dir, "dist"), hostname: "127.0.0.1" });
+    const post = (path: string, body: unknown) => fetch(`http://127.0.0.1:${s.server.port}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    expect((await post("/api/auth/setup", { password: "correct horse battery" })).status).toBe(400);
+    expect((await post("/api/auth/setup", { username: "  ", password: "correct horse battery" })).status).toBe(400);
+    expect((await post("/api/auth/setup", { username: "Sam", password: "correct horse battery" })).status).toBe(200);
+    const badName = await post("/api/auth/login", { username: "eve", password: "correct horse battery" });
+    const noName = await post("/api/auth/login", { password: "correct horse battery" });
+    const badPw = await post("/api/auth/login", { username: "Sam", password: "wrong wrong wrong" });
+    expect([badName.status, noName.status, badPw.status]).toEqual([401, 401, 401]);
+    expect(await badName.json()).toEqual(await badPw.json());
+    expect((await post("/api/auth/login", { username: " SAM ", password: "correct horse battery" })).status).toBe(200);
+    s.stop();
+  });
+  test("a 0.1.2 database opens, signs in with the password alone, and can add a username", async () => {
+    const d = join(dir, "old"); mkdirSync(d);
+    const old = new Database(join(d, "downspout.db"), { create: true });
+    old.exec("CREATE TABLE auth (id INTEGER PRIMARY KEY CHECK (id = 1), hash TEXT NOT NULL, updated_at TEXT NOT NULL); CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL);");
+    old.query("INSERT INTO auth VALUES (1, ?1, '2026-12-04')").run(await Bun.password.hash("the old password"));
+    old.query("INSERT INTO sessions VALUES (?1, ?2)").run(new Bun.CryptoHasher("sha256").update("old-session").digest("hex"), Date.now() + 86_400_000);
+    old.close();
+    const s = createServer({ port: 0, dataDir: d, distDir: join(dir, "dist"), hostname: "127.0.0.1" }), u = `http://127.0.0.1:${s.server.port}`;
+    const post = (path: string, body: unknown, cookie = "") => fetch(u + path, { method: "POST", headers: { "Content-Type": "application/json", Cookie: cookie }, body: JSON.stringify(body) });
+    expect((await fetch(`${u}/api/state`, { headers: { Cookie: "ds_session=old-session" } })).status).toBe(200); // the upgrade signs nobody out
+    expect(await (await fetch(`${u}/api/auth/status`)).json()).toMatchObject({ passwordSet: true, usernameSet: false, sso: null });
+    const login = await post("/api/auth/login", { username: "", password: "the old password" });
+    expect(login.status).toBe(200);
+    const cookie = cookieOf(login);
+    expect((await post("/api/auth/password", { current: "the old password", username: "", password: "" }, cookie)).status).toBe(400);
+    expect((await post("/api/auth/password", { current: "the old password", username: "sam", password: "" }, cookie)).status).toBe(200);
+    expect((await post("/api/auth/login", { password: "the old password" })).status).toBe(401);
+    expect((await post("/api/auth/login", { username: "sam", password: "the old password" })).status).toBe(200);
+    s.stop();
+  });
+  test("the command line resets the password and prints a backup that can be restored", async () => {
+    const d = join(dir, "cli");
+    const s = createServer({ port: 0, dataDir: d, distDir: join(dir, "dist"), username: "sam", password: "seeded password ok", hostname: "127.0.0.1" }), u = `http://127.0.0.1:${s.server.port}`;
+    const login = (password: string) => fetch(`${u}/api/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: "sam", password }) });
+    const cookie = cookieOf(await login("seeded password ok"));
+    s.store.putPlan(defaultPlan()); s.store.putCheckin(sampleCheckin());
+    const cli = async (args: string[], input = "") => {
+      const p = Bun.spawn(["bun", "run", join(import.meta.dir, "../src/server/cli.ts"), ...args], { env: { ...process.env, DATA_DIR: d }, stdin: new Blob([input]), stdout: "pipe", stderr: "pipe" });
+      return { out: await new Response(p.stdout).text(), code: await p.exited };
+    };
+    const backup = await cli(["export"]);
+    expect(backup.code).toBe(0);
+    expect(backup.out).not.toContain("argon2");
+    const r = await fetch(`${u}/api/import`, { method: "POST", headers: { "Content-Type": "application/json", Cookie: cookie }, body: backup.out });
+    expect(await r.json()).toEqual({ ok: true, checkins: 1 });
+    const reset = await cli(["reset-password"], "a reset password\n");
+    expect(reset.out).toContain('"sam"');
+    expect((await login("seeded password ok")).status).toBe(401);
+    expect((await login("a reset password")).status).toBe(200);
+    s.stop();
   });
   test("ten wrong passwords lock the address out for a while", async () => {
     const s = createServer({ port: 0, dataDir: join(dir, "rl"), distDir: join(dir, "dist"), password: "seeded password ok", hostname: "127.0.0.1" });

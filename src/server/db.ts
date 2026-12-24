@@ -23,6 +23,9 @@ export class Store {
       CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, json TEXT NOT NULL);
     `);
+    // added after 0.1.2; stays empty on older installs until a username is chosen
+    const cols = this.db.query("PRAGMA table_info(auth)").all() as { name: string }[];
+    if (!cols.some((c) => c.name === "username")) this.db.exec("ALTER TABLE auth ADD COLUMN username TEXT;");
   }
 
   getPlan(): Plan | null {
@@ -53,7 +56,8 @@ export class Store {
   listCheckins(): Checkin[] {
     return (this.db.query("SELECT json FROM checkins ORDER BY month ASC").all() as { json: string }[])
       .map((r) => JSON.parse(r.json) as Checkin);
-  }  putCheckin(c: Checkin): void {
+  }
+  putCheckin(c: Checkin): void {
     this.db.query("INSERT INTO checkins (month, json, saved_at) VALUES (?1, ?2, ?3) ON CONFLICT(month) DO UPDATE SET json = ?2, saved_at = ?3")
       .run(c.month, JSON.stringify(c), c.savedAt);
   }
@@ -82,13 +86,19 @@ export class Store {
   getPasswordHash(): string | null {
     return (this.db.query("SELECT hash FROM auth WHERE id = 1").get() as { hash: string } | null)?.hash ?? null;
   }
-  /** Set (or replace) the password hash. Replacing it signs out every session. */
-  setPasswordHash(hash: string): void {
+  /** Null on installs from before usernames existed; those sign in with the password alone. */
+  getUsername(): string | null {
+    return (this.db.query("SELECT username FROM auth WHERE id = 1").get() as { username: string | null } | null)?.username ?? null;
+  }
+  /** Set (or replace) the password, and the username when one is given. Signs out every session. */
+  setCredentials(hash: string, username: string | null = null): void {
     this.db.transaction(() => {
-      this.db.query("INSERT INTO auth (id, hash, updated_at) VALUES (1, ?1, ?2) ON CONFLICT(id) DO UPDATE SET hash = ?1, updated_at = ?2").run(hash, new Date().toISOString());
-      this.db.exec("DELETE FROM sessions;");
+      this.db.query("INSERT INTO auth (id, hash, updated_at, username) VALUES (1, ?1, ?2, ?3) ON CONFLICT(id) DO UPDATE SET hash = ?1, updated_at = ?2, username = COALESCE(?3, username)")
+        .run(hash, new Date().toISOString(), username?.trim() || null);
+      this.clearSessions();
     })();
   }
+  clearSessions(): void { this.db.exec("DELETE FROM sessions;"); }
   addSession(tokenHash: string, expiresAt: number): void {
     this.db.query("DELETE FROM sessions WHERE expires_at < ?1").run(Date.now());
     this.db.query("INSERT OR REPLACE INTO sessions (token_hash, expires_at) VALUES (?1, ?2)").run(tokenHash, expiresAt);

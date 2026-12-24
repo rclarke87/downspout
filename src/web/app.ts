@@ -613,16 +613,45 @@ function afterData() { rebuild(); recompute(); if (!F.touched) seedForm(); rende
 function showScreen(which: "login" | "setup" | "app") {
   $("login").hidden = which !== "login"; $("setup").hidden = which !== "setup"; $("app").hidden = which !== "app";
   $("logout").hidden = which !== "app" || insecureMode;
-  if (which !== "app") { $("sub").textContent = ""; (document.querySelector(which === "login" ? "#pw" : "#pw1") as HTMLInputElement | null)?.focus(); }
+  if (which !== "app") { $("sub").textContent = ""; (document.querySelector(which === "login" ? (signIn.usernameSet ? "#user" : "#pw") : "#user1") as HTMLInputElement | null)?.focus(); }
   else $("sub").textContent = "Your monthly check-in: type in your balances, do the transfers it lists.";
 }
 let insecureMode = false;
+interface SignIn { passwordSet: boolean; usernameSet: boolean; sso: { name: string; url: string } | null }
+let signIn: SignIn = { passwordSet: false, usernameSet: false, sso: null };
+const SSO_PROBLEMS: Record<string, string> = {
+  not_allowed: "That account is not on this server's list of people who may sign in.",
+  denied: "The sign-in was cancelled or refused.",
+  expired: "That sign-in took too long or was started in another tab. Try again.",
+  busy: "Too many failed attempts, wait five minutes.",
+  unavailable: "The sign-in provider cannot be reached. The server log says why.",
+  failed: "The sign-in did not work. The server log says why.",
+};
+/** Offer only the ways in that exist: the provider button, the password, or both. */
+function renderSignIn() {
+  const { passwordSet, usernameSet, sso } = signIn;
+  $("sso").hidden = !sso; $("ssoOr").hidden = !sso || !passwordSet; $("pwLogin").hidden = !passwordSet; $("user").hidden = !usernameSet;
+  if (sso) { $("ssoGo").textContent = "Sign in with " + sso.name; ($("ssoGo") as unknown as HTMLAnchorElement).href = sso.url; }
+  $("pwCurField").hidden = !passwordSet;
+  $("pwHelp").textContent = !passwordSet ? "You sign in with " + (sso?.name ?? "your provider") + ". Add a username and password if you want a second way in."
+    : usernameSet ? "Leave a box empty to keep what you have." : "You sign in with a password only. Add a username to be asked for both.";
+}
+/** The server sends problems back as ?signin=code. Show it once, then tidy the address. */
+function takeSsoProblem(): string {
+  const code = new URLSearchParams(location.search).get("signin");
+  if (code === null) return "";
+  history.replaceState(null, "", location.pathname + location.hash);
+  return SSO_PROBLEMS[code] ?? SSO_PROBLEMS.failed!;
+}
 /** Decide what to show: create a password, log in, or load the app. */
 async function boot() {
   try {
     const s: any = await (await fetch("/api/auth/status")).json();
     insecureMode = !!s.insecure;
-    if (!s.passwordSet && !s.insecure) { showScreen("setup"); loadState = "ok"; setStatus(); return; }
+    signIn = { passwordSet: !!s.passwordSet, usernameSet: !!s.usernameSet, sso: s.sso ?? null };
+    renderSignIn();
+    const problem = takeSsoProblem(); if (problem) $("loginMsg").textContent = problem;
+    if (!s.passwordSet && !s.insecure && !s.sso) { showScreen("setup"); loadState = "ok"; setStatus(); return; }
     if (!s.authed) { showScreen("login"); loadState = "ok"; setStatus(); return; }
     await load();
   } catch { loadState = "error"; setStatus(); }
@@ -821,27 +850,29 @@ $("addEvent").addEventListener("click", () => {
 
 // sign-in, password and tip handlers
 $("loginGo").addEventListener("click", async () => {
-  const err = await authPost("/api/auth/login", { password: $("pw").value });
+  const err = await authPost("/api/auth/login", { username: $("user").value, password: $("pw").value });
   if (err) { $("loginMsg").textContent = err; return; }
-  $("pw").value = ""; $("loginMsg").textContent = ""; await load();
+  $("pw").value = ""; $("loginMsg").textContent = ""; await boot();
 });
-$("pw").addEventListener("keydown", (e: any) => { if (e.key === "Enter") $("loginGo").click(); });
+for (const id of ["user", "pw"]) $(id).addEventListener("keydown", (e: any) => { if (e.key === "Enter") $("loginGo").click(); });
 $("setupGo").addEventListener("click", async () => {
-  const a = $("pw1").value, b = $("pw2").value;
+  const name = $("user1").value.trim(), a = $("pw1").value, b = $("pw2").value;
+  if (!name) { $("setupMsg").textContent = "Choose a username."; return; }
   if (a.length < 10) { $("setupMsg").textContent = "Use at least 10 characters. A few random words is a good password."; return; }
   if (a !== b) { $("setupMsg").textContent = "The two passwords do not match."; return; }
-  const err = await authPost("/api/auth/setup", { password: a });
+  const err = await authPost("/api/auth/setup", { username: name, password: a });
   if (err) { $("setupMsg").textContent = err; return; }
-  $("pw1").value = ""; $("pw2").value = ""; $("setupMsg").textContent = ""; await load();
+  $("pw1").value = ""; $("pw2").value = ""; $("setupMsg").textContent = ""; await boot();
 });
 $("pw2").addEventListener("keydown", (e: any) => { if (e.key === "Enter") $("setupGo").click(); });
-$("logout").addEventListener("click", async () => { await authPost("/api/auth/logout", {}); showScreen("login"); });
+$("logout").addEventListener("click", async () => { await authPost("/api/auth/logout", {}); await boot(); });
 $("pwChange").addEventListener("click", async () => {
-  const cur = $("pw_cur").value, n1 = $("pw_new").value;
-  if (n1.length < 10) { $("pwMsg").textContent = "Use at least 10 characters."; return; }
-  const err = await authPost("/api/auth/password", { current: cur, password: n1 });
-  $("pwMsg").textContent = err || "Password changed. Other browsers are signed out.";
-  if (!err) { $("pw_cur").value = ""; $("pw_new").value = ""; }
+  const cur = $("pw_cur").value, name = $("user_new").value.trim(), n1 = $("pw_new").value;
+  if (!name && !n1) { $("pwMsg").textContent = "Type a new username or password first."; return; }
+  if (n1 && n1.length < 10) { $("pwMsg").textContent = "Use at least 10 characters."; return; }
+  const err = await authPost("/api/auth/password", { current: cur, username: name, password: n1 });
+  $("pwMsg").textContent = err || "Saved. Other browsers are signed out.";
+  if (!err) { for (const id of ["pw_cur", "user_new", "pw_new"]) $(id).value = ""; signIn = { ...signIn, passwordSet: true, usernameSet: signIn.usernameSet || !!name }; renderSignIn(); }
 });
 $("tipCard").addEventListener("click", (e: any) => {
   if (e.target.closest("#tipGo")) { void tipAction("thanks"); return; }

@@ -1,5 +1,5 @@
 # The simplest way to run Downspout:   docker compose up -d     then open http://localhost:8210
-# The first visit asks you to choose a password. Nothing else needs configuring.
+# The first visit asks you to choose a username and password. Nothing else needs configuring.
 services:
   downspout:
     image: ghcr.io/rclarke87/downspout:latest   # pin a version in production, e.g. :0.1.0
@@ -12,8 +12,14 @@ services:
     environment:
       # DOWNSPOUT_TRUST_PROXY: "1"    # set when behind Traefik/Caddy/nginx so rate limits see the real client IP
       # DOWNSPOUT_TIP: "off"          # hide the occasional "buy me a beer" card
-      # DOWNSPOUT_PASSWORD: ""        # optional: seeds the password on first start instead of the browser setup
-      # DOWNSPOUT_TOKEN: ""           # optional: bearer token for scripts (curl -H "Authorization: Bearer ...")
+      # DOWNSPOUT_USERNAME: ""        # optional: with DOWNSPOUT_PASSWORD, seeds the sign-in on first start instead of the browser setup
+      # DOWNSPOUT_PASSWORD: ""
+      # Optional "Sign in with Authentik" button. Steps: docs/SELF-HOSTING.md
+      # DOWNSPOUT_URL: "https://money.example.com"
+      # DOWNSPOUT_OIDC_ISSUER: "https://auth.example.com/application/o/downspout/"
+      # DOWNSPOUT_OIDC_CLIENT_ID: ""
+      # DOWNSPOUT_OIDC_CLIENT_SECRET: ""
+      # DOWNSPOUT_OIDC_USERS: ""      # who may sign in, by provider username, comma separated
       TZ: Europe/London
     read_only: true
     tmpfs:

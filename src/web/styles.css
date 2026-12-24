@@ -75,7 +75,7 @@ input[type=range] { flex: 1; min-width: 0; accent-color: var(--accent); height: 
 .frow .hint { grid-column: 1; font-size: 12px; color: var(--muted); }
 .frow .st { grid-column: 1 / -1; font: 12px var(--f-mono); color: var(--muted); }
 .frow .st.diff { color: var(--fg); } .frow .st.assumed { color: var(--warn); }
-input[type=number], input[type=month], input[type=text], textarea { font: 14px var(--f-mono); background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; width: 100%; min-width: 0; }
+input[type=number], input[type=month], input[type=text], input[type=password], textarea { font: 14px var(--f-mono); background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; width: 100%; min-width: 0; }
 input[type=number] { text-align: right; }
 textarea { font-family: var(--f-body); resize: vertical; min-height: 56px; }
 .monthbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -235,7 +235,7 @@ a.btn.primary { background: var(--accent); color: var(--accent-ink); border-colo
 .banner.tip span { font-size: 14px; color: var(--muted); }
 select { font: 14px var(--f-body); background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; max-width: 100%; }
 code { font: 12px var(--f-mono); background: var(--tank); padding: 1px 5px; border-radius: 4px; }
-.login input[type=password] { max-width: 360px; font-family: var(--f-body); text-align: left; }
+.login input[type=text], .login input[type=password] { max-width: 360px; font-family: var(--f-body); text-align: left; }
 .login { max-width: 520px; }
 
 /* ---- onboarding ---- */
@@ -295,3 +295,6 @@ label.chipb input { width: 64px; padding: 4px 6px; }
 .ob-pour .sub { grid-column: 2 / -1; color: var(--muted); font-size: 12px; }
 .ob-pour:nth-child(2) .bar b { animation-delay: .12s; } .ob-pour:nth-child(3) .bar b { animation-delay: .24s; } .ob-pour:nth-child(4) .bar b { animation-delay: .36s; } .ob-pour:nth-child(5) .bar b { animation-delay: .48s; } .ob-pour:nth-child(6) .bar b { animation-delay: .6s; }
 @media (prefers-reduced-motion: reduce) { .ob-card, .ob-pour .bar b { animation: none; } }
+#pwLogin input { display: block; width: 100%; margin-bottom: 10px; }
+#ssoGo { padding: 10px 20px; font-size: 15px; }
+.login .or { margin: 14px 0; }

@@ -47,7 +47,7 @@ curl -O https://raw.githubusercontent.com/rclarke87/downspout/main/compose.yaml
 docker compose up -d
 ```
 
-Open <http://localhost:8210>. It asks you to choose a password, then a short, guided setup (about 90 seconds): your take-home pay, essential costs, spending money, payday, balances, any debts, and a starting style. It shows you the first month's pour before you commit.
+Open <http://localhost:8210>. It asks you to choose a username and password, then a short, guided setup (about 90 seconds): your take-home pay, essential costs, spending money, payday, balances, any debts, and a starting style. It shows you the first month's pour before you commit.
 
 Without compose:
 
@@ -82,11 +82,12 @@ Whichever you choose, it works for the frugal and the not-so-frugal: the model o
 
 ## Configuration, networking, backups
 
-Everything about ports, reverse proxies (Traefik, Caddy, nginx), HTTPS, the password, environment variables, backups and upgrades is in **[docs/SELF-HOSTING.md](docs/SELF-HOSTING.md)**. The short version:
+Everything about ports, reverse proxies (Traefik, Caddy, nginx), HTTPS, sign-in (including Authentik), environment variables, backups and upgrades is in **[docs/SELF-HOSTING.md](docs/SELF-HOSTING.md)**. The short version:
 
-- Container port **8210**. It makes **no outbound connections**.
+- Container port **8210**. It makes **no outbound connections** unless you turn on single sign-on.
 - Behind a reverse proxy: publish `127.0.0.1:8210:8210` and set `DOWNSPOUT_TRUST_PROXY=1`.
 - Back up with **Settings → Download backup (JSON)**, or the `/data` volume.
+- Optional [single sign-on with Authentik](docs/SELF-HOSTING.md#single-sign-on-with-authentik), next to the username and password.
 - Forgot the password: `docker exec -it downspout bun run src/server/cli.ts reset-password`.
 - Upgrade: `docker compose pull && docker compose up -d`.
 

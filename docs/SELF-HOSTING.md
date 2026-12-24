@@ -1,6 +1,6 @@
 # Self-hosting Downspout
 
-Downspout is one container: a Bun web server, a static UI, and a SQLite file. It needs no other services and makes no outbound connections.
+Downspout is one container: a Bun web server, a static UI, and a SQLite file. It needs no other services and makes no outbound connections, unless you turn on [single sign-on](#single-sign-on-with-authentik).
 
 ## Quick start
 
@@ -9,18 +9,18 @@ curl -O https://raw.githubusercontent.com/rclarke87/downspout/main/compose.yaml
 docker compose up -d
 ```
 
-Open `http://localhost:8210`. The first visit asks you to choose a password, then walks you through setup.
+Open `http://localhost:8210`. The first visit asks you to choose a username and password, then walks you through setup.
 
 ## Ports and networking
 
 | What | Value |
 |---|---|
 | Container port | `8210` (HTTP, plain). Change the host side only: `"9000:8210"`. |
-| Outbound traffic | None. No analytics, no update checks, no fonts or scripts from other sites. |
+| Outbound traffic | None by default. With single sign-on, the server calls your sign-in provider and nothing else. No analytics, no update checks, no fonts or scripts from other sites. |
 | Inbound | One HTTP port. The API and UI share it. |
 | Health check | `GET /healthz` returns `{"ok":true}` without authentication. |
 
-**On your home network only (simplest).** Publish the port as in `compose.yaml`, keep it off the internet (no router port-forward), and reach it at `http://<server-ip>:8210`. The login password still applies.
+**On your home network only (simplest).** Publish the port as in `compose.yaml`, keep it off the internet (no router port-forward), and reach it at `http://<server-ip>:8210`. You still have to sign in.
 
 **Behind a reverse proxy (recommended for HTTPS).** Publish on loopback so only the proxy can reach it, and tell Downspout it is behind one:
 
@@ -69,11 +69,51 @@ location / {
 
 ## Authentication
 
-- **First run:** the browser asks for a password (10 characters or more). It is stored as an argon2id hash in the database. Sessions are an HttpOnly, SameSite=Strict cookie, valid 30 days and extended while you use it.
-- **Whoever reaches a fresh install first sets the password.** Complete setup straight away, or seed it with `DOWNSPOUT_PASSWORD` so the setup screen never appears.
-- **Brute force:** 10 wrong passwords from one address lock it out for 5 minutes.
-- **Forgot the password:** `docker exec -it downspout bun run src/server/cli.ts reset-password`. It signs out every browser. Your data is untouched.
-- **Scripts:** set `DOWNSPOUT_TOKEN` and call the API with `Authorization: Bearer <token>`. For example, a nightly backup: `curl -H "Authorization: Bearer $T" https://money.example.com/api/export.json > backup.json`.
+- **First run:** the browser asks for a username and a password (10 characters or more). The password is stored as an argon2id hash in the database. Sessions are an HttpOnly, SameSite=Strict cookie, valid 30 days and extended while you use it.
+- **Whoever reaches a fresh install first chooses the sign-in.** Complete setup straight away, or seed it with `DOWNSPOUT_USERNAME` and `DOWNSPOUT_PASSWORD` so the setup screen never appears.
+- **Upgrading from 0.1:** your password keeps working on its own. Add a username under Settings → Sign-in and you will be asked for both from then on.
+- **Brute force:** 10 failed sign-ins from one address lock it out for 5 minutes.
+- **Forgot the password:** `docker exec -it downspout bun run src/server/cli.ts reset-password`. It shows your username and signs out every browser. Your data is untouched.
+- **Scripted backups:** `docker exec downspout bun run src/server/cli.ts export > backup.json` prints the same file as Settings → Download backup. It is safe while the app runs. The file holds your finances, so keep it private. There is no API token.
+
+### Single sign-on with Authentik
+
+Optional. It adds a "Sign in with Authentik" button next to the username and password. Any OpenID Connect provider that signs with RS256 or ES256 should work; Authentik is the one described here.
+
+1. In Authentik, create an **application** with an **OAuth2/OpenID provider**:
+   - Client type: **Confidential**.
+   - Redirect URI (strict): `https://money.example.com/api/auth/oidc/callback`
+   - Signing key: choose one, for example the built-in self-signed certificate.
+   - Under the application's bindings, choose who may open it. Without a binding, every Authentik user can.
+2. Give Downspout the details. The issuer is the "OpenID Configuration Issuer" on the provider's page:
+
+```yaml
+    environment:
+      DOWNSPOUT_URL: "https://money.example.com"
+      DOWNSPOUT_OIDC_ISSUER: "https://auth.example.com/application/o/downspout/"
+      DOWNSPOUT_OIDC_CLIENT_ID: "..."
+      DOWNSPOUT_OIDC_CLIENT_SECRET: "..."
+      DOWNSPOUT_OIDC_USERS: "sam"
+```
+
+3. Restart. Downspout refuses to start if a setting is missing, and names it.
+
+**Who may sign in.** Downspout has one set of data, so everyone who signs in sees and edits the same plan. `DOWNSPOUT_OIDC_USERS` is a comma-separated list:
+
+| Entry | Matches |
+|---|---|
+| `sam` | The provider's username. |
+| `sub:abc123` | The provider's permanent user id. Use this if people can change their own username. The server log shows it when someone is refused. |
+| `email:sam@example.com` | An email address the provider marks as verified. Authentik does not do that unless you add a scope mapping for it. |
+| `*` | Anyone the provider lets through. Only use this if you restricted the application in step 1. |
+
+**Good to know**
+
+- The username and password keep working, so you are not locked out if Authentik is down. They do not go through Authentik's two-factor checks.
+- On a fresh install with single sign-on, nobody can choose a password until someone has signed in through Authentik. Add one later under Settings → Sign-in if you want it.
+- A sign-in lasts 30 days in Downspout and is extended while you use it, even if the account is later disabled in Authentik. To cut someone off, take them out of `DOWNSPOUT_OIDC_USERS` and restart: any change to the list, issuer or client id signs everyone out.
+- Signing out of Downspout does not sign you out of Authentik.
+- If Authentik uses a certificate from your own authority, mount it and set `NODE_EXTRA_CA_CERTS` to its path.
 
 ## Configuration
 
@@ -81,8 +121,10 @@ location / {
 |---|---|---|
 | `PORT` | `8210` | Port inside the container. |
 | `DATA_DIR` | `/data` | Folder holding `downspout.db`. |
-| `DOWNSPOUT_PASSWORD` | unset | Seeds the password on first start only. Ignored once a password exists. |
-| `DOWNSPOUT_TOKEN` | unset | Optional bearer token for scripts. |
+| `DOWNSPOUT_USERNAME`, `DOWNSPOUT_PASSWORD` | unset | Seed the sign-in on first start only. Ignored once a password exists. |
+| `DOWNSPOUT_URL` | unset | The address you open Downspout at. Needed for single sign-on. |
+| `DOWNSPOUT_OIDC_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_USERS` | unset | Turn on [single sign-on](#single-sign-on-with-authentik). Set all four. |
+| `DOWNSPOUT_OIDC_NAME` | `Authentik` | The name on the sign-in button. |
 | `DOWNSPOUT_TRUST_PROXY` | unset | `1` when behind a reverse proxy you control. |
 | `DOWNSPOUT_TIP` | on | `off` hides the occasional "buy me a beer" card. |
 | `DOWNSPOUT_INSECURE` | unset | `1` disables authentication. Local development only. |
@@ -115,5 +157,7 @@ Read-only root filesystem, all Linux capabilities dropped, `no-new-privileges`, 
 | `permission denied` writing `/data` | Bind mount owned by the wrong user. `sudo chown -R 1000:1000 ./data`. |
 | Logged out on every refresh behind HTTPS | Set `DOWNSPOUT_TRUST_PROXY=1` and make sure the proxy sends `X-Forwarded-Proto`. |
 | "cross-site request refused" | The proxy changes the `Host` header. Pass the original (`Host $host`) and set `DOWNSPOUT_TRUST_PROXY=1`. |
+| "That sign-in took too long" every time | Open Downspout at exactly the address in `DOWNSPOUT_URL`. |
+| "The sign-in did not work" | `docker logs downspout` gives the reason. Often the redirect URI or the client secret. |
 | Port already in use | Change the host side: `"9000:8210"`. |
 | Locked out | Wait 5 minutes, or restart the container. |

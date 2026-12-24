@@ -20,6 +20,16 @@ export function passwordProblem(p: unknown): string | null {
   return null;
 }
 
+export const MAX_USERNAME = 64;
+export function usernameProblem(u: unknown): string | null {
+  if (typeof u !== "string" || !u.trim()) return "choose a username";
+  if (u.trim().length > MAX_USERNAME) return `username must be at most ${MAX_USERNAME} characters`;
+  if (/[\u0000-\u001f\u007f]/.test(u)) return "username has characters that cannot be used";
+  return null;
+}
+/** Usernames ignore case and surrounding spaces. */
+export const sameUsername = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
+
 export const hashPassword = (p: string): Promise<string> => Bun.password.hash(p, { algorithm: "argon2id" });
 export const verifyPassword = (p: string, hash: string): Promise<boolean> => Bun.password.verify(p, hash).catch(() => false);
 

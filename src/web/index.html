@@ -20,17 +20,24 @@
 
   <section class="panel login" id="login" hidden>
     <h2>Sign in</h2>
-    <input id="pw" type="password" autocomplete="current-password" aria-label="Password">
-    <div class="buttons"><button type="button" class="primary" id="loginGo">Sign in</button><span class="note" id="loginMsg" role="alert"></span></div>
-    <p class="note">Forgot it? Run <code>docker exec -it downspout bun run reset-password</code> on the server.</p>
+    <div id="sso" hidden><a class="btn" id="ssoGo" href="#"></a></div>
+    <p class="or note" id="ssoOr" hidden>or</p>
+    <div id="pwLogin">
+      <input id="user" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" aria-label="Username" placeholder="Username">
+      <input id="pw" type="password" autocomplete="current-password" aria-label="Password" placeholder="Password">
+      <div class="buttons"><button type="button" class="primary" id="loginGo">Sign in</button></div>
+      <p class="note">Forgot it? Run <code>docker exec -it downspout bun run reset-password</code> on the server.</p>
+    </div>
+    <p class="note" id="loginMsg" role="alert"></p>
   </section>
 
   <section class="panel login" id="setup" hidden>
-    <h2>Welcome. Choose a password</h2>
-    <p class="note">This protects your data on this server. Nothing leaves it. At least 10 characters; a few random words works well.</p>
+    <h2>Welcome. Choose a username and password</h2>
+    <p class="note">This protects your data on this server. Nothing leaves it. Use at least 10 characters for the password; a few random words works well.</p>
+    <input id="user1" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64" aria-label="Username" placeholder="Username">
     <input id="pw1" type="password" autocomplete="new-password" aria-label="New password" placeholder="Password">
     <input id="pw2" type="password" autocomplete="new-password" aria-label="Repeat password" placeholder="Repeat password">
-    <div class="buttons"><button type="button" class="primary" id="setupGo">Create password and continue</button><span class="note" id="setupMsg" role="alert"></span></div>
+    <div class="buttons"><button type="button" class="primary" id="setupGo">Continue</button><span class="note" id="setupMsg" role="alert"></span></div>
   </section>
 
   <div id="app" hidden>
@@ -124,12 +131,14 @@
           <span class="note" id="restoreMsg"></span>
         </div>
       </div>
-      <div class="panel"><header><h2>Password</h2></header>
-        <div class="field"><label for="pw_cur">Current password</label><input id="pw_cur" type="password" autocomplete="current-password"></div>
+      <div class="panel"><header><h2>Sign-in</h2></header>
+        <p class="note" id="pwHelp"></p>
+        <div class="field"><label for="user_new">Username</label><input id="user_new" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64"></div>
+        <div class="field" id="pwCurField"><label for="pw_cur">Current password</label><input id="pw_cur" type="password" autocomplete="current-password"></div>
         <div class="field"><label for="pw_new">New password (10+ characters)</label><input id="pw_new" type="password" autocomplete="new-password"></div>
-        <div class="row-actions"><button type="button" id="pwChange">Change password</button><span class="note" id="pwMsg" role="alert"></span></div>
+        <div class="row-actions"><button type="button" id="pwChange">Save sign-in</button><span class="note" id="pwMsg" role="alert"></span></div>
       </div>
-      <p class="note">Downspout <span id="version"></span>. Free and open source (AGPL-3.0). It never contacts anyone: no analytics, no update checks. <a href="https://github.com/rclarke87/downspout" rel="noopener">Source and issues</a>.</p>
+      <p class="note">Downspout <span id="version"></span>. Free and open source (AGPL-3.0). No analytics, no update checks. It contacts nobody, apart from your own sign-in provider if you set one up. <a href="https://github.com/rclarke87/downspout" rel="noopener">Source and issues</a>.</p>
     </section>  </div>
 </div>
 <div class="toast" id="toast" role="status"></div>

@@ -51,12 +51,13 @@ A check-in stores what you typed, what was assumed (an empty box means "as the p
 ## Server
 
 - **Storage:** SQLite (`bun:sqlite`). The plan is in `plan_*` tables, each check-in is a JSON document keyed by month, and `auth`, `sessions` and `meta` hold the password hash, sessions and small settings. WAL mode.
-- **API** (all JSON; everything except `/healthz` and `/api/auth/*` needs a session cookie or the bearer token):
+- **API** (all JSON; everything except `/healthz` and `/api/auth/*` needs a session cookie):
 
 | Route | Purpose |
 |---|---|
 | `GET /healthz` | liveness |
-| `GET /api/auth/status`, `POST /api/auth/setup|login|logout|password` | the password flow |
+| `GET /api/auth/status`, `POST /api/auth/setup|login|logout|password` | the username and password flow |
+| `GET /api/auth/oidc/login`, `GET /api/auth/oidc/callback` | single sign-on, only when configured |
 | `GET /api/state` | plan, check-ins, version, whether the tip card is due |
 | `PUT /api/plan` | replace the plan (validated; 409 if it would delete a bucket history uses) |
 | `PUT|DELETE /api/checkins/:month` | save or delete a month |
@@ -64,6 +65,7 @@ A check-in stores what you typed, what was assumed (an empty box means "as the p
 | `GET /api/export.json|csv`, `POST /api/import` | backup, spreadsheet export, restore |
 
 - **Authentication:** argon2id hash, 256-bit random session token stored hashed, HttpOnly SameSite=Strict cookie (Secure over HTTPS), 30-day sliding expiry, 10-failure lockout per address, Origin check on writes.
+- **Single sign-on** (`src/server/oidc.ts`, optional): authorisation code flow with PKCE, state and nonce, ID token signature and claims checked with WebCrypto, then an ordinary Downspout session. It is the only outbound traffic, and goes only to the configured provider.
 - **Everything is validated** before it is stored (`src/shared/plan.ts`, `src/server/validate.ts`), and the same validator runs in the browser.
 
 ## Assumptions and limits
